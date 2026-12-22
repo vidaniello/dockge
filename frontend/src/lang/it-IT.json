@@ -439,5 +439,7 @@
     "folderWriteAgain": "Riscrivi nel compose",
     "folderWriteAgainAll": "Riscrivi in tutti e {0} gli stack",
     "folderLeave": "Togli dalla cartella",
-    "dockgeKeysLost": "Il compose.yaml salvato non contiene più: {0}"
+    "dockgeKeysLost": "Il compose.yaml salvato non contiene più: {0}",
+    "buildUnknown": "Build locale (commit sconosciuto)",
+    "newBuildHelp": "È disponibile la build {0}: aggiorna l'immagine di Dockge"
 }

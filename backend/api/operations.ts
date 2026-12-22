@@ -3,6 +3,8 @@ import { DockgeServer } from "../dockge-server";
 import { Stack } from "../stack";
 import { ValidationError } from "../util-server";
 import { isValidServiceName, LooseObject, statusName } from "../../common/util-common";
+import { buildInfo } from "../build-info";
+import checkVersion from "../check-version";
 import { imageUpdateChecker } from "../image-update-checker";
 import { listDirectory } from "../file-browser";
 import { getHostIPs } from "../host-ips";
@@ -262,7 +264,7 @@ export const operations : Operation[] = [
         id: "get_info",
         method: "get",
         path: "/info",
-        summary: "Dockge version, stacks folder and the permission of the API key in use",
+        summary: "Dockge version and build (commit and date of the image), stacks folder and the permission of the API key in use",
         tag: "General",
         permission: "read",
         readOnly: true,
@@ -270,6 +272,9 @@ export const operations : Operation[] = [
         handler: async (_args, server) => ({
             name: "Dockge",
             version: packageJSON.version,
+            // Image in use (null if it was not built by the workflow) and newer one, if any
+            build: buildInfo,
+            newBuild: checkVersion.newBuild,
             stacksDir: server.stacksDir,
             storage: await getStorageSummary(server),
             documentation: "/api/v1/openapi.json",

@@ -71,6 +71,8 @@ Oggi la Console (`DOCKGE_ENABLE_CONSOLE=true`) è "a righe": il testo resta nel 
 
 ## 6. Sapere quale versione del fork è in esecuzione
 
+> **Stato**: fatto. Il workflow passa all'immagine numero di build, commit, data e repository (`backend/build-info.ts`); si vedono in Impostazioni → Informazioni, con il link al commit, e in `get_info` (`build`, `newBuild`). Il numero è quello dell'esecuzione del workflow, quindi non serve una numerazione a mano. Il controllo aggiornamenti confronta la build in uso con l'ultima pubblicata dal workflow di `vidaniello/dockge` (API pubblica di GitHub, ogni 12 ore, disattivabile); il pulsante "Nuovo aggiornamento" apre l'elenco delle modifiche. La pagina si ricarica da sola quando cambia la build. Funziona dalla prima immagine costruita con questa modifica.
+
 L'immagine usata è `ghcr.io/vidaniello/dockge:latest` e in Impostazioni → Informazioni la versione è quella di `package.json` (1.5.0, la stessa dell'originale): non si capisce quale build del fork sta girando.
 
 - **Informazioni di build nell'immagine**: il workflow `docker-image.yml` passa al build il commit (SHA corto), la data e il tag, per esempio come `--build-arg` salvati in variabili d'ambiente o in un file `build-info.json`. Dockge li mostra in Informazioni (con link al commit su GitHub), nel menu utente o a piè di pagina, e in `get_info` delle API.

@@ -475,5 +475,7 @@
     "folderWriteAgain": "Write it again in compose.yaml",
     "folderWriteAgainAll": "Write it again in all {0} stacks",
     "folderLeave": "Move out of the folder",
-    "dockgeKeysLost": "The saved compose.yaml does not have these entries any more: {0}"
+    "dockgeKeysLost": "The saved compose.yaml does not have these entries any more: {0}",
+    "buildUnknown": "Local build (commit unknown)",
+    "newBuildHelp": "Build {0} is available: update the Dockge image"
 }

@@ -152,6 +152,13 @@ export default defineComponent({
             localStorage.remember = (this.remember) ? "1" : "0";
         },
 
+        // Same version, but another image: the frontend changed too
+        "info.build.commit"(to, from) {
+            if (from && from !== to) {
+                window.location.reload();
+            }
+        },
+
         // Reload the SPA if the server version is changed.
         "info.version"(to, from) {
             if (from && from !== to) {

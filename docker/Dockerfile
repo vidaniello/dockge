@@ -48,6 +48,16 @@ RUN mkdir ./data
 # - https://github.com/microsoft/node-pty/issues/630#issuecomment-1987212447
 ENV UV_USE_IO_URING=0
 
+# Which build this is, set by .github/workflows/docker-image.yml (empty in a local build)
+ARG DOCKGE_BUILD_NUMBER=""
+ARG DOCKGE_BUILD_COMMIT=""
+ARG DOCKGE_BUILD_DATE=""
+ARG DOCKGE_BUILD_REPOSITORY=""
+ENV DOCKGE_BUILD_NUMBER=${DOCKGE_BUILD_NUMBER} \
+    DOCKGE_BUILD_COMMIT=${DOCKGE_BUILD_COMMIT} \
+    DOCKGE_BUILD_DATE=${DOCKGE_BUILD_DATE} \
+    DOCKGE_BUILD_REPOSITORY=${DOCKGE_BUILD_REPOSITORY}
+
 VOLUME /app/data
 EXPOSE 5001
 HEALTHCHECK --interval=60s --timeout=30s --start-period=60s --retries=5 CMD extra/healthcheck
