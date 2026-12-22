@@ -168,6 +168,7 @@
                             :serviceStatus="serviceStatusList[name]"
                             :dockerStats="dockerStats"
                             :updateInfo="imageUpdates?.services?.[name] ?? null"
+                            :interpolationProblems="interpolationProblems.filter((problem) => problem.path[0] === 'services' && problem.path[1] === name)"
                             @start-service="startService"
                             @stop-service="stopService"
                             @restart-service="restartService"
@@ -293,6 +294,7 @@
                             <div v-if="isEditMode && yamlError" class="mt-2 yaml-error">
                                 {{ yamlError }}
                             </div>
+                            <InterpolationProblems :problems="otherInterpolationProblems" />
                         </template>
                     </ExpandableBox>
 
@@ -480,7 +482,7 @@ import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import {
     COMBINED_TERMINAL_COLS,
     COMBINED_TERMINAL_ROWS,
-    copyYAMLComments, envsubstYAML,
+    copyYAMLComments,
     getCombinedTerminalName,
     getComposeTerminalName,
     getServiceLogTerminalName,
@@ -495,7 +497,8 @@ import MissingVolumesDialog from "../components/MissingVolumesDialog.vue";
 import StackSnapshots from "../components/StackSnapshots.vue";
 import StackStorage from "../components/StackStorage.vue";
 import StackFiles from "../components/StackFiles.vue";
-import dotenv from "dotenv";
+import InterpolationProblems from "../components/InterpolationProblems.vue";
+import { interpolateConfig, readVariables } from "../../../common/compose-interpolation";
 import { ref } from "vue";
 import { useToast } from "vue-toastification";
 const toast = useToast();
@@ -550,6 +553,7 @@ export default {
         StackSnapshots,
         StackStorage,
         StackFiles,
+        InterpolationProblems,
         FontAwesomeIcon,
         CodeMirror,
         BModal,
@@ -605,6 +609,9 @@ export default {
         return {
             jsonConfig: {},
             envsubstJSONConfig: {},
+            // Variables of compose.yaml without a value (see common/compose-interpolation.ts)
+            interpolationProblems: [],
+            globalENV: "",
             yamlError: "",
             processing: true,
             showProgressTerminal: false,
@@ -659,6 +666,11 @@ export default {
 
         extensionsEnv() {
             return [ this.editorTheme, this.envLanguage, this.lineNumbersExtension, this.focusEffect ];
+        },
+
+        /** Problems outside the services: the others are shown in the box of their service */
+        otherInterpolationProblems() {
+            return this.interpolationProblems.filter((problem) => problem.path[0] !== "services");
         },
 
         /**
@@ -856,6 +868,7 @@ export default {
 
         endpoint() {
             this.loadStorageStatus();
+            this.loadGlobalENV();
         },
 
         "stack.composeENV": {
@@ -939,6 +952,7 @@ export default {
         this.requestServiceStatus();
         this.requestDockerStats();
         this.loadStorageStatus();
+        this.loadGlobalENV();
     },
     unmounted() {
         clearTimeout(stackStorageTimeout);
@@ -1199,6 +1213,18 @@ export default {
 
         bindTerminal() {
             this.$refs.progressTerminal?.bind(this.endpoint, this.terminalName);
+        },
+
+        /** The Global .env of the endpoint, to replace the variables of compose.yaml */
+        loadGlobalENV() {
+            this.$root.emitAgent(this.endpoint, "getGlobalENV", (res) => {
+                if (res.ok && res.globalENV !== this.globalENV) {
+                    this.globalENV = res.globalENV;
+                    if (this.stack.composeYAML) {
+                        this.yamlCodeChange();
+                    }
+                }
+            });
         },
 
         loadStack() {
@@ -1477,9 +1503,10 @@ export default {
                 this.jsonConfigFromYAML = true;
                 this.jsonConfig = config;
 
-                let env = dotenv.parse(this.stack.composeENV);
-                let envYAML = envsubstYAML(this.stack.composeYAML, env);
-                this.envsubstJSONConfig = this.yamlToJSON(envYAML).config;
+                // Same files as docker compose: the Global .env, then the .env of the stack
+                const interpolated = interpolateConfig(config, readVariables(this.globalENV, this.stack.composeENV));
+                this.envsubstJSONConfig = interpolated.config;
+                this.interpolationProblems = interpolated.problems;
 
                 clearTimeout(yamlErrorTimeout);
                 this.yamlError = "";

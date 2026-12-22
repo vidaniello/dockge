@@ -219,6 +219,8 @@ pool1/dockge_custom/stacks/zftest2-clone2
 
 ## 16. Variabili nel compose: `${VAR:?messaggio}` e altre forme non sostituite nell'interfaccia
 
+> **Stato**: fatto. Interpolazione propria con le regole di compose (`common/compose-interpolation.ts`, al posto di `@inventage/envsubst`): tutte le forme della tabella, annidate, anche nelle liste di oggetti; usa il Global .env (evento `getGlobalENV`, anche dagli agent) e poi il `.env` dello stack. Il riquadro del servizio avvisa per le variabili obbligatorie mancanti (in rosso, con il messaggio scritto nel compose), quelle non impostate e la sintassi sbagliata. Confrontata con `docker compose config` 5.8.1 su tutte le forme. Il nome dell'immagine è giusto anche con un registry con la porta (`registry:5000/app`). Scelta l'interpolazione propria e non `docker compose config` nell'interfaccia perché risponde mentre si scrive e non richiede di salvare; `env_file:` non serve, compose non lo usa per sostituire le variabili.
+
 Con `image: ${IMMAGINE:?immagine obbligatoria}` il riquadro del servizio (finestra centrale "Container") mostra il testo così com'è, `${IMMAGINE:?immagine obbligatoria}`, invece del valore preso da `.env`. `docker compose` invece lo sostituisce correttamente.
 
 - **Causa** (verificata): l'interfaccia non chiede a `docker compose` il compose risolto, ma lo sostituisce da sola nel browser con `envsubstYAML()` (`common/util-common.ts`), che usa la libreria `@inventage/envsubst`. Provata con la versione 0.16 installata, riconosce solo due forme:

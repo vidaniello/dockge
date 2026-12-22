@@ -1,6 +1,8 @@
 import { AgentSocketHandler } from "../agent-socket-handler";
 import { DockgeServer } from "../dockge-server";
-import { callbackError, callbackResult, checkLogin, DockgeSocket, ValidationError } from "../util-server";
+import { callbackError, callbackResult, checkLogin, DockgeSocket, fileExists, ValidationError } from "../util-server";
+import { promises as fsAsync } from "fs";
+import path from "path";
 import { Stack } from "../stack";
 import { AgentSocket } from "../../common/agent-socket";
 import { LooseObject } from "../../common/util-common";
@@ -114,6 +116,20 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     datasetsKept,
                 }, callback);
 
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        // Global .env of this endpoint: the stack page needs it to replace the variables of compose.yaml
+        agentSocket.on("getGlobalENV", async (callback) => {
+            try {
+                checkLogin(socket);
+                const file = path.join(server.stacksDir, "global.env");
+                callbackResult({
+                    ok: true,
+                    globalENV: await fileExists(file) ? await fsAsync.readFile(file, "utf-8") : "",
+                }, callback);
             } catch (e) {
                 callbackError(e, callback);
             }

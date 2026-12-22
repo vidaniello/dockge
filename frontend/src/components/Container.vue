@@ -4,12 +4,13 @@
             <div class="col-5">
                 <h4>{{ name }}</h4>
                 <div class="image mb-2">
-                    <span class="me-1">{{ imageName }}:</span><span class="tag">{{ imageTag }}</span>
+                    <span v-if="imageName" class="me-1">{{ imageName }}:</span><span class="tag">{{ imageTag }}</span>
                     <span v-if="updateInfo && !isEditMode" class="badge ms-2 update-badge" :class="updateBadgeClass" :title="updateInfo.error || ''">
                         <font-awesome-icon v-if="updateInfo.status === 'update' || updateInfo.status === 'recreate'" icon="arrow-alt-circle-up" class="me-1" />
                         {{ $t("imageStatus_" + updateInfo.status) }}
                     </span>
                 </div>
+                <InterpolationProblems :problems="interpolationProblems" class="mb-2" />
                 <div v-if="!isEditMode">
                     <span class="badge me-1" :class="bgStyle">{{ status }}</span>
 
@@ -196,13 +197,15 @@
 <script>
 import { defineComponent } from "vue";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
-import { parseDockerPort } from "../../../common/util-common";
+import { parseDockerPort, splitImage } from "../../../common/util-common";
 import DockerStat from "./DockerStat.vue";
+import InterpolationProblems from "./InterpolationProblems.vue";
 
 export default defineComponent({
     components: {
         FontAwesomeIcon,
-        DockerStat
+        DockerStat,
+        InterpolationProblems,
     },
     props: {
         name: {
@@ -224,6 +227,11 @@ export default defineComponent({
         dockerStats: {
             type: Object,
             default: null
+        },
+        /** Variables without a value in this service, see common/compose-interpolation.ts */
+        interpolationProblems: {
+            type: Array,
+            default: () => [],
         },
         /** Result of the image update check for this service: { image, status, error } */
         updateInfo: {
@@ -339,7 +347,7 @@ export default defineComponent({
 
         imageName() {
             if (this.envsubstService.image) {
-                return this.envsubstService.image.split(":")[0];
+                return splitImage(this.envsubstService.image).name;
             } else {
                 return "";
             }
@@ -347,7 +355,7 @@ export default defineComponent({
 
         imageTag() {
             if (this.envsubstService.image) {
-                let tag = this.envsubstService.image.split(":")[1];
+                let tag = splitImage(this.envsubstService.image).tag;
 
                 if (tag) {
                     return tag;
