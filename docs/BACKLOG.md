@@ -156,6 +156,10 @@ Con le API dietro un reverse proxy HTTPS (es. Nginx Proxy Manager, con un nome d
 
 ## 10. docker compose: controllo automatico delle nuove versioni
 
+> **Stato**: fatto. `extra/test-compose-ipv6-gateway.ts` riproduce l'errore con un finto demone Docker: v5.0.2 compatibile; v5.1.0, v5.6.1 e v5.8.1 (l'ultima, dicembre 2026) no. Il workflow `compose-version.yml` prova ogni lunedì l'ultima versione, e quella fissata quando cambia il `Dockerfile`; si può anche avviare a mano con una versione a scelta. Quando una versione nuova va bene apre una issue con i checksum; se le issue del repository sono disattivate (com'è ora) l'esecuzione fallisce apposta, così GitHub manda un'email.
+> - **Da fare una volta**: nei fork i workflow pianificati vanno attivati dalla scheda **Actions** di GitHub.
+> - **Non fatto**: la segnalazione a docker/compose o moby.
+
 L'immagine fissa `docker compose` alla v5.0.2 (`docker/Dockerfile`): dalla v5.1.0 (provate fino alla v5.6.1) compose si ferma con `ParseAddr("…::1/64"): unexpected character, want colon` perché il demone Docker di TrueNAS restituisce il gateway IPv6 delle reti con il prefisso. Senza controllo resteremmo bloccati sulla v5.0.2 anche quando il problema verrà corretto.
 
 - **Test riproducibile**: uno script (es. `extra/test-compose-ipv6-gateway.ts`) avvia un finto Docker Engine API su socket Unix che risponde a `/_ping`, `/version`, `/networks`, `/containers/json`… con una rete del progetto che ha `IPAM.Config[].Gateway = "fdfe:b4b:2e4b:c::1/64"`, poi esegue `docker compose up -d --pull never` su un compose minimo con `DOCKER_HOST` puntato al socket. Esito: errore `ParseAddr` = versione non compatibile; qualsiasi altro errore successivo (es. creazione del container non implementata) = la rete è stata letta, compatibile.
