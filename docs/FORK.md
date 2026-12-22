@@ -5,6 +5,7 @@ Questo fork aggiunge a Dockge:
 - terminali con copia/incolla funzionante anche su HTTP, ridimensionabili e a schermo intero;
 - editor `compose.yaml` / `.env` a schermo intero, log separati per servizio;
 - barra laterale ridimensionabile e richiudibile, cartelle virtuali, gruppo "Stack non gestiti" (con le app TrueNAS a parte);
+- uno stack resta "attivo" se i container fermi sono usciti con codice 0 (es. init, migrazioni) e almeno un altro è in esecuzione; è "uscito" se uno è uscito con errore o se sono tutti fermi;
 - rinomina degli stack, selettore di cartelle dell'host per i volumi, menu degli IP dell'host per le porte;
 - avvisi sulle immagini aggiornabili;
 - API REST + endpoint MCP per script e assistenti AI, con chiavi API.
