@@ -74,6 +74,14 @@
                 </button>
             </div>
 
+            <!-- The compose file has lost x-dockge.folder -->
+            <div v-if="globalStack && globalStack.folderMismatch && !isEditMode && !isAdd" class="alert alert-warning mb-3">
+                <div class="mb-2">{{ $t("folderMismatch", [ globalStack.folder ]) }}</div>
+                <button class="btn btn-sm btn-primary me-2" :disabled="processing" @click="alignFolder(stack.name, 'compose')">{{ $t("folderWriteAgain") }}</button>
+                <button class="btn btn-sm btn-normal me-2" :disabled="processing" @click="alignFolder(stack.name, 'remove')">{{ $t("folderLeave") }}</button>
+                <button v-if="folderMismatchCount > 1" class="btn btn-sm btn-normal" :disabled="processing" @click="alignFolder(null, 'compose')">{{ $t("folderWriteAgainAll", [ folderMismatchCount ]) }}</button>
+            </div>
+
             <!-- URLs -->
             <div v-if="urls.length > 0" class="mb-3">
                 <a v-for="(urlItem, index) in urls" :key="index" target="_blank" :href="urlItem.url">
@@ -768,6 +776,12 @@ export default {
             return this.$root.completeStackList[this.stack.name + "_" + this.endpoint];
         },
 
+        /** How many stacks of this endpoint have a compose file that has lost the folder */
+        folderMismatchCount() {
+            return Object.values(this.$root.completeStackList)
+                .filter((stack) => (stack.endpoint || "") === (this.endpoint || "") && stack.folderMismatch).length;
+        },
+
         status() {
             return this.globalStack?.status;
         },
@@ -1277,6 +1291,7 @@ export default {
             this.emitWithVolumes("deployStack", [ this.stack.name, this.stack.composeYAML, this.stack.composeENV, this.isAdd ], options, (res) => {
                 this.processing = false;
                 this.$root.toastRes(res);
+                this.warnLostKeys(res);
 
                 if (res.ok) {
                     this.isEditMode = false;
@@ -1296,6 +1311,7 @@ export default {
             this.$root.emitAgent(this.stack.endpoint, "saveStack", this.stack.name, this.stack.composeYAML, this.stack.composeENV, this.isAdd, options, (res) => {
                 this.processing = false;
                 this.$root.toastRes(res);
+                this.warnLostKeys(res);
 
                 if (res.ok) {
                     this.isEditMode = false;
@@ -1391,6 +1407,34 @@ export default {
                     this.loadStack();
                 }
             });
+        },
+
+        /**
+         * The compose file has lost the folder: write it again or leave the folder
+         * @param {string|null} name Stack name, null for all the stacks of this endpoint
+         * @param {string} action compose / remove
+         * @returns {void}
+         */
+        alignFolder(name, action) {
+            this.processing = true;
+            this.$root.emitAgent(this.endpoint, "alignStackFolder", name, action, (res) => {
+                this.processing = false;
+                this.$root.toastRes(res);
+                if (!this.isEditMode) {
+                    this.loadStack();
+                }
+            });
+        },
+
+        /**
+         * Tell if the saved compose file does not have some entries of x-dockge any more
+         * @param {object} res Response of saveStack / deployStack
+         * @returns {void}
+         */
+        warnLostKeys(res) {
+            if (res.lostKeys?.length > 0) {
+                toast.warning(this.$t("dockgeKeysLost", [ res.lostKeys.map((key) => "x-dockge." + key).join(", ") ]));
+            }
         },
 
         openRenameDialog() {

@@ -331,6 +331,8 @@ Quasi tutte le funzioni sui volumi aggiunte nel fork ragionano solo sui **bind m
 
 ## 19. Cartelle della barra laterale: copia della cartella di ogni stack anche nel database
 
+> **Stato**: fatto. Impostazione `stackFolderMap` (`backend/stack-folder-map.ts`), riempita e aggiornata da sola dai compose; `Stack.folder` usa il compose e, se manca, la copia. Badge "Allinea" nella barra laterale e avviso nella pagina dello stack ("Riscrivi nel compose", "Togli dalla cartella", "Riscrivi in tutti"), che compare anche subito dopo un salvataggio che ha perso la cartella: niente finestra in più, chi vuole decidere dopo lo ignora. Spostamenti, rinomine ed eliminazioni aggiornano entrambi. Se al salvataggio spariscono altre voci di `x-dockge` (es. `urls`) compare un avviso. API: `folderSource`, `folderMismatch`, `align_stack_folder`, `warnings` in `update_stack_files`.
+
 Oggi la cartella di uno stack nella barra laterale è salvata solo nel suo compose (`x-dockge.folder`, letta da `Stack.folder` in `backend/stack.ts`). Nel database ci sono solo l'elenco delle cartelle (`stackFolders`, anche vuote) e l'ordine (`stackFolderOrder`), in `backend/stack-folders.ts`. Se si riscrive il compose per intero (incollando una versione nuova, da un altro progetto, da un assistente…) e si perde `x-dockge`, lo stack torna senza avviso al primo livello: è già successo più volte.
 
 La soluzione nel compose va bene e resta, perché la cartella viaggia con lo stack (copia, backup, git). Serve però anche una copia nel database di Dockge.

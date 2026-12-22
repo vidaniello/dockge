@@ -11,7 +11,7 @@ import { ApiPermission } from "./api-keys";
 import packageJSON from "../../package.json";
 import { getStackStorage, getStorageStatus, getStorageSummary } from "../zfs/storage";
 import {
-    addFolders, deleteFolder, deleteFolderOrder, getStoredFolders, removeFromOrder, renameFolderInOrder, renameStackInOrder, renameStoredFolders,
+    addFolders, alignFolders, deleteFolder, deleteFolderOrder, getStoredFolders, removeFromOrder, renameFolderInOrder, renameStackInOrder, renameStoredFolders,
     validateFolder
 } from "../stack-folders";
 
@@ -132,6 +132,9 @@ async function stackSummary(stack : Stack) {
         status: statusName(stack.status),
         managedByDockge: json.isManagedByDockge,
         folder: json.folder || null,
+        // "database": compose.yaml has lost x-dockge.folder, see align_stack_folder
+        folderSource: json.folder ? (json.folderMismatch ? "database" : "compose") : null,
+        folderMismatch: json.folderMismatch,
         imageUpdates: json.imageUpdates ? {
             updates: json.imageUpdates.updates,
             checkedAt: new Date(json.imageUpdates.checkedAt).toISOString(),
@@ -434,7 +437,11 @@ export const operations : Operation[] = [
             const composeYAML = typeof(args.composeYAML) === "string" ? args.composeYAML : current.composeYAML;
             const composeENV = typeof(args.composeENV) === "string" ? args.composeENV : current.composeENV;
             const stack = new Stack(server, current.name, composeYAML, composeENV, false);
-            await stack.save(false);
+            const { lostKeys } = await stack.save(false);
+            const warnings = lostKeys.map((key) => `The new compose.yaml does not have x-dockge.${key} any more`);
+            if (stack.folderMismatch) {
+                warnings.push(`The new compose.yaml does not have x-dockge.folder any more: the stack stays in the folder ${stack.folder}, use align_stack_folder`);
+            }
             let result : LooseObject = {
                 ok: true,
                 output: "",
@@ -448,6 +455,7 @@ export const operations : Operation[] = [
             return {
                 name: stack.name,
                 saved: true,
+                warnings,
                 ...result,
             };
         },
@@ -594,6 +602,34 @@ export const operations : Operation[] = [
             server.sendStackList();
             return {
                 ok: true,
+            };
+        },
+    },
+    {
+        id: "align_stack_folder",
+        method: "post",
+        path: "/stacks/:name/folder/align",
+        summary: "For a stack with folderMismatch: compose.yaml has lost x-dockge.folder and Dockge uses its own copy. Write it again in compose.yaml, or move the stack out of the folder",
+        tag: "Stacks",
+        permission: "write",
+        params: {
+            name: stackName,
+            action: {
+                type: "string",
+                enum: [ "compose", "remove" ],
+                description: "compose: write x-dockge.folder again; remove: no folder",
+                default: "compose",
+            },
+        },
+        required: [ "name" ],
+        handler: async (args, server) => {
+            const stack = await getManagedStack(server, args.name);
+            const aligned = await alignFolders([ stack ], args.action ?? "compose");
+            server.sendStackList();
+            return {
+                ok: true,
+                changed: aligned.length > 0,
+                folder: stack.folder || null,
             };
         },
     },

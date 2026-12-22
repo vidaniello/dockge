@@ -433,5 +433,11 @@
     "variableRequired": "La variabile obbligatoria {0} non è impostata: aggiungila al file .env",
     "variableRequiredMessage": "La variabile obbligatoria {0} non è impostata: {1}",
     "variableUnset": "La variabile {0} non è impostata, viene sostituita da un testo vuoto",
-    "variableInvalid": "Sintassi della variabile non valida: {0}"
+    "variableInvalid": "Sintassi della variabile non valida: {0}",
+    "alignFolder": "Allinea",
+    "folderMismatch": "Il compose.yaml non indica più la cartella {0} (x-dockge.folder): lo stack resta lì grazie alla copia salvata da Dockge.",
+    "folderWriteAgain": "Riscrivi nel compose",
+    "folderWriteAgainAll": "Riscrivi in tutti e {0} gli stack",
+    "folderLeave": "Togli dalla cartella",
+    "dockgeKeysLost": "Il compose.yaml salvato non contiene più: {0}"
 }

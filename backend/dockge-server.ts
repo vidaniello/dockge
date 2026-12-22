@@ -31,6 +31,7 @@ import { Cron } from "croner";
 import { imageUpdateChecker } from "./image-update-checker";
 import { createApiRouter } from "./api/api-router";
 import { getSidebarOrder, getStoredFolders } from "./stack-folders";
+import { loadFolderMap } from "./stack-folder-map";
 import { dockerApiGet } from "./docker-api";
 import gracefulShutdown from "http-graceful-shutdown";
 import User from "./models/user";
@@ -453,6 +454,8 @@ export class DockgeServer {
             }
             process.exit(1);
         }
+
+        await loadFolderMap();
 
         // First time setup if needed
         let jwtSecretBean = await R.findOne("setting", " `key` = ? ", [

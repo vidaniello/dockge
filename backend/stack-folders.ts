@@ -5,7 +5,8 @@ import { ValidationError } from "./util-server";
 /**
  * Virtual folders of the sidebar.
  *
- * A stack's folder is stored in its compose file (x-dockge.folder). The list below is stored in Dockge's
+ * A stack's folder is stored in its compose file (x-dockge.folder), with a copy in the database (stack-folder-map.ts).
+ * The list below is stored in Dockge's
  * database so that folders can exist while empty (create the structure first, move the stacks later),
  * and do not disappear when their last stack is moved out.
  */
@@ -68,6 +69,32 @@ export async function deleteFolder(folder : string, stacks : Stack[]) {
     }
     const current = await getStoredFolders();
     await save(current.filter((item) => !isInside(item, folder)));
+}
+
+/**
+ * Stacks whose compose file has lost the folder, still known by the database: write it again or leave the folder
+ * @param stacks Stacks to fix
+ * @param action compose: write x-dockge.folder again; remove: move the stack out of the folder
+ * @returns Names of the stacks fixed
+ */
+export async function alignFolders(stacks : Stack[], action : unknown) : Promise<string[]> {
+    if (action !== "compose" && action !== "remove") {
+        throw new ValidationError("The action must be compose or remove");
+    }
+    const names = [];
+    for (const stack of stacks) {
+        if (!stack.isManagedByDockge || !stack.folderMismatch) {
+            continue;
+        }
+        const folder = stack.folder;
+        await stack.setFolder(action === "compose" ? folder : "");
+        if (action === "remove") {
+            await addFolders(folder);
+            await removeFromOrder(folder, "s:" + stack.name);
+        }
+        names.push(stack.name);
+    }
+    return names;
 }
 
 /*

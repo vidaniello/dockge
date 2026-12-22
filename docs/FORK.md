@@ -90,7 +90,8 @@ L'immagine fissa `docker compose` alla **v5.0.2** (binario ufficiale, verificato
 - L'ordine si decide trascinando: sulla metà alta o bassa di uno stack lo metti prima o dopo; su una cartella, il quarto alto o basso la mette prima o dopo, il centro sposta dentro. Una linea blu mostra dove finirà. Di default l'ordine è alfabetico (cartelle, poi stack); l'ordine scelto è salvato nel database.
 - La rinomina di una cartella si fa sulla sua riga.
 - Le cartelle possono restare vuote: l'elenco è salvato nel database di Dockge, la cartella di ogni stack nel suo compose (`x-dockge.folder`). Sul disco gli stack non si spostano.
-- Le stesse operazioni sono disponibili nelle API (`list_folders`, `create_folder`, `move_folder`, `delete_folder`, `set_stack_folder`).
+- Dockge tiene anche una copia della cartella di ogni stack nel suo database: se il compose viene sostituito e perde `x-dockge.folder`, lo stack resta al suo posto con il badge **Allinea**. Nella pagina dello stack si sceglie se riscrivere la cartella nel compose o togliere lo stack dalla cartella. Se compose e copia sono diversi vince il compose.
+- Le stesse operazioni sono disponibili nelle API (`list_folders`, `create_folder`, `move_folder`, `delete_folder`, `set_stack_folder`, `align_stack_folder`).
 
 ## Controllo aggiornamenti delle immagini
 
