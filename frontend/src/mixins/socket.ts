@@ -30,6 +30,8 @@ export default defineComponent({
             allowLoginDialog: false,
             username: null,
             composeTemplate: "",
+            // Last terminal whose process has ended, see Terminal.vue
+            exitedTerminal: {},
 
             stackList: {},
 
@@ -292,6 +294,13 @@ export default defineComponent({
                     return;
                 }
                 terminal.write(data);
+            });
+
+            agentSocket.on("terminalExit", (terminalName, exitCode) => {
+                this.exitedTerminal = {
+                    name: terminalName,
+                    exitCode,
+                };
             });
 
             agentSocket.on("stackList", (res) => {

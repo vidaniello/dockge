@@ -18,6 +18,11 @@ RUN npm ci --omit=dev
 FROM louislam/dockge:base AS release
 WORKDIR /app
 
+# For the Console: an editor and a pager
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends nano less \
+    && rm -rf /var/lib/apt/lists/*
+
 # docker compose pinned to v5.0.2. From v5.1.0 compose parses the networks returned by the daemon strictly and fails
 # when a network has an IPv6 gateway written with its prefix ("fd..::1/64"), as the Docker daemon of TrueNAS SCALE
 # returns it: ParseAddr("...::1/64"): unexpected character, want colon. v5.0.2 is the last release that reads it.

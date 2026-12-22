@@ -60,6 +60,10 @@
                             <font-awesome-icon icon="folder" class="me-1" />
                             {{ $t("moveToFolder") }}
                         </BDropdownItem>
+                        <BDropdownItem v-if="!isEditMode && consoleEnabled" @click="$router.push(`/console/stack/${stack.name}` + (endpoint ? `/${endpoint}` : ''))">
+                            <font-awesome-icon icon="terminal" class="me-1" />
+                            {{ $t("stackConsole") }}
+                        </BDropdownItem>
                         <BDropdownItem v-if="!isEditMode" @click="openRenameDialog">
                             <font-awesome-icon icon="pen" class="me-1" />
                             {{ $t("renameStack") }}
@@ -620,6 +624,7 @@ export default {
             // Variables of compose.yaml without a value (see common/compose-interpolation.ts)
             interpolationProblems: [],
             globalENV: "",
+            consoleEnabled: false,
             yamlError: "",
             processing: true,
             showProgressTerminal: false,
@@ -967,6 +972,9 @@ export default {
         this.requestDockerStats();
         this.loadStorageStatus();
         this.loadGlobalENV();
+        this.$root.emitAgent(this.endpoint, "checkMainTerminal", (res) => {
+            this.consoleEnabled = res.ok;
+        });
     },
     unmounted() {
         clearTimeout(stackStorageTimeout);

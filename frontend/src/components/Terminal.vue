@@ -47,6 +47,18 @@ export default {
             default: "bash",
         },
 
+        // Mode interactive: number of the session
+        index: {
+            type: Number,
+            default: 0,
+        },
+
+        // Mode interactive: user of the container, empty for the default one
+        user: {
+            type: String,
+            default: "",
+        },
+
         rows: {
             type: Number,
             default: TERMINAL_ROWS,
@@ -59,19 +71,18 @@ export default {
 
         // Mode
         // displayOnly: Only display terminal output
-        // mainTerminal: Allow input limited commands and output
-        // interactive: Free input and output
+        // mainTerminal: Console, a shell in the container of Dockge (in the folder of the stack, if stackName is set)
+        // interactive: Shell in the container of a service
         mode: {
             type: String,
             default: "displayOnly",
         }
     },
-    emits: [ "has-data" ],
+    emits: [ "has-data", "ended" ],
     data() {
         return {
             first: true,
-            terminalInputBuffer: "",
-            cursorPosition: 0,
+            ended: false,
         };
     },
     computed: {
@@ -79,8 +90,15 @@ export default {
             return this.mode === "mainTerminal" || this.mode === "interactive";
         },
     },
-    created() {
-
+    watch: {
+        // The shell has ended (exit, container stopped...)
+        "$root.exitedTerminal"(exited) {
+            if (this.hasInput && exited.name === this.name) {
+                this.ended = true;
+                this.terminal.write(`\r\n\x1b[2m[${this.$t("terminalEnded")}]\x1b[0m\r\n`);
+                this.$emit("ended");
+            }
+        },
     },
     mounted() {
         this.terminal = new Terminal({
@@ -100,9 +118,7 @@ export default {
         // this also works when Dockge is served over plain HTTP (e.g. http://truenas.local:5001).
         this.terminal.attachCustomKeyEventHandler(this.handleCustomKeyEvent);
 
-        if (this.mode === "mainTerminal") {
-            this.mainTerminalConfig();
-        } else if (this.mode === "interactive") {
+        if (this.hasInput) {
             this.interactiveTerminalConfig();
         }
 
@@ -112,9 +128,6 @@ export default {
         if (this.hasInput) {
             this.terminal.focus();
         }
-
-        // In mainTerminal mode, input is line-buffered on the client side, so pasted text must be inserted into the buffer
-        this.$refs.terminal.addEventListener("paste", this.handlePasteEvent, true);
 
         // Copy on select (like PuTTY / most Linux terminals)
         this.$refs.terminal.addEventListener("mouseup", this.handleMouseUp);
@@ -130,23 +143,25 @@ export default {
         this.bind();
 
         // Create a new Terminal
-        if (this.mode === "mainTerminal") {
-            this.$root.emitAgent(this.endpoint, "mainTerminal", this.name, (res) => {
-                if (!res.ok) {
-                    this.$root.toastRes(res);
-                } else {
-                    this.syncSizeToServer(true);
-                }
-            });
+        const created = (res) => {
+            if (!res.ok) {
+                this.$root.toastRes(res);
+            } else {
+                this.syncSizeToServer(true);
+            }
+        };
+        if (this.mode === "mainTerminal" && this.stackName) {
+            this.$root.emitAgent(this.endpoint, "stackConsole", this.stackName, created);
+        } else if (this.mode === "mainTerminal") {
+            this.$root.emitAgent(this.endpoint, "mainTerminal", this.name, created);
         } else if (this.mode === "interactive") {
             console.debug("Create Interactive terminal:", this.name);
-            this.$root.emitAgent(this.endpoint, "interactiveTerminal", this.stackName, this.serviceName, this.shell, (res) => {
-                if (!res.ok) {
-                    this.$root.toastRes(res);
-                } else {
-                    this.syncSizeToServer(true);
-                }
-            });
+            // Without options the event works with the agents of older versions too
+            const options = this.index > 0 || this.user ? [{
+                index: this.index,
+                user: this.user,
+            }] : [];
+            this.$root.emitAgent(this.endpoint, "interactiveTerminal", this.stackName, this.serviceName, this.shell, ...options, created);
         }
 
         // Fit the terminal to its container, and refit whenever the container changes size
@@ -170,7 +185,6 @@ export default {
         this.resizeObserver?.disconnect();
         this.$root.unbindTerminal(this.name);
         this.terminal.dispose();
-        this.$refs.terminal?.removeEventListener("paste", this.handlePasteEvent, true);
         this.$refs.terminal?.removeEventListener("mouseup", this.handleMouseUp);
     },
 
@@ -190,95 +204,12 @@ export default {
             }
         },
 
-        removeInput() {
-            const textAfterCursorLength = this.terminalInputBuffer.length - this.cursorPosition;
-            const spaces = " ".repeat(textAfterCursorLength);
-            const backspaceCount = this.terminalInputBuffer.length;
-            const backspaces = "\b \b".repeat(backspaceCount);
-            this.cursorPosition = 0;
-            this.terminal.write(spaces + backspaces);
-            this.terminalInputBuffer = "";
-        },
-
-        clearCurrentLine() {
-            // Move cursor to the beginning of the input and clear it
-            const backspaces = "\b".repeat(this.cursorPosition);
-            const spaces = " ".repeat(this.terminalInputBuffer.length);
-            const moreBackspaces = "\b".repeat(this.terminalInputBuffer.length);
-            this.terminal.write(backspaces + spaces + moreBackspaces);
-        },
-
-        mainTerminalConfig() {
-            this.terminal.onKey(e => {
-                // Optional: keep for debugging
-                // console.debug("Encode: " + JSON.stringify(e.key));
-
-                if (e.key === "\r") {
-                    // Return if no input
-                    if (this.terminalInputBuffer.length === 0) {
-                        return;
-                    }
-
-                    const buffer = this.terminalInputBuffer;
-
-                    // Remove the input from the terminal
-                    this.removeInput();
-
-                    this.$root.emitAgent(this.endpoint, "terminalInput", this.name, buffer + e.key, (err) => {
-                        this.$root.toastError(err.msg);
-                    });
-                } else if (e.key === "\u007F") {      // Backspace
-                    if (this.cursorPosition > 0) {
-                        // Remove character to the left of cursor
-                        const beforeCursor = this.terminalInputBuffer.slice(0, this.cursorPosition - 1);
-                        const afterCursor = this.terminalInputBuffer.slice(this.cursorPosition);
-                        this.terminalInputBuffer = beforeCursor + afterCursor;
-                        this.cursorPosition--;
-
-                        // Redraw the line
-                        this.terminal.write("\b" + afterCursor + " \b".repeat(afterCursor.length + 1));
-                    }
-                } else if (e.key === "\u001B[3~") { // Delete key
-                    if (this.cursorPosition < this.terminalInputBuffer.length) {
-                        // Remove character to the right of cursor
-                        const beforeCursor = this.terminalInputBuffer.slice(0, this.cursorPosition);
-                        const afterCursor = this.terminalInputBuffer.slice(this.cursorPosition + 1);
-                        this.terminalInputBuffer = beforeCursor + afterCursor;
-
-                        // Redraw the line from cursor position
-                        this.terminal.write(afterCursor + " \b".repeat(afterCursor.length + 1));
-                    }
-                } else if (e.key === "\u001B[A" || e.key === "\u001B[B") {      // UP OR DOWN
-                    // Do nothing
-                } else if (e.key === "\u001B[C") {      // RIGHT
-                    if (this.cursorPosition < this.terminalInputBuffer.length) {
-                        this.terminal.write(this.terminalInputBuffer[this.cursorPosition]);
-                        this.cursorPosition++;
-                    }
-                } else if (e.key === "\u001B[D") {      // LEFT
-                    if (this.cursorPosition > 0) {
-                        this.terminal.write("\b");
-                        this.cursorPosition--;
-                    }
-                } else if (e.key === "\u0003") {      // Ctrl + C
-                    console.debug("Ctrl + C");
-                    this.$root.emitAgent(this.endpoint, "terminalInput", this.name, e.key);
-                    this.removeInput();
-                } else if (e.key === "\u0009" || e.key.startsWith("\u001B") || (e.key.length === 1 && e.key < " ")) {
-                    // TAB, escape sequences and other control characters: do nothing
-                } else {
-                    const textBeforeCursor = this.terminalInputBuffer.slice(0, this.cursorPosition);
-                    const textAfterCursor = this.terminalInputBuffer.slice(this.cursorPosition);
-                    this.terminalInputBuffer = textBeforeCursor + e.key + textAfterCursor;
-                    this.terminal.write(e.key + textAfterCursor + "\b".repeat(textAfterCursor.length));
-                    this.cursorPosition++;
-                }
-            });
-        },
-
         interactiveTerminalConfig() {
             // onData (not onKey) receives keystrokes AND pasted text (including bracketed paste)
             this.terminal.onData((data) => {
+                if (this.ended) {
+                    return;
+                }
                 this.$root.emitAgent(this.endpoint, "terminalInput", this.name, data, (res) => {
                     if (!res.ok) {
                         this.$root.toastRes(res);
@@ -325,24 +256,6 @@ export default {
         },
 
         /**
-         * Paste in mainTerminal mode: the text must go into the local line buffer instead of being sent directly.
-         * In interactive mode xterm.js handles the paste event itself and forwards the text via onData.
-         * @param {ClipboardEvent} event Paste event
-         * @returns {void}
-         */
-        handlePasteEvent(event) {
-            if (this.mode !== "mainTerminal") {
-                return;
-            }
-            event.preventDefault();
-            event.stopPropagation();
-            const text = event.clipboardData?.getData("text/plain");
-            if (text) {
-                this.pasteText(text.replace(/\r?\n/g, " "));
-            }
-        },
-
-        /**
          * Copy the selected text when the mouse button is released
          * @returns {void}
          */
@@ -354,6 +267,10 @@ export default {
                     this.terminal.focus();
                 }
             }
+        },
+
+        focus() {
+            this.terminal.focus();
         },
 
         fit() {
@@ -380,34 +297,6 @@ export default {
             this.lastRows = rows;
             this.lastCols = cols;
             this.$root.emitAgent(this.endpoint, "terminalResize", this.name, rows, cols);
-        },
-
-        /**
-         * Paste text into the terminal based on current mode
-         * @param {string} text Text to paste
-         * @returns {void}
-         */
-        pasteText(text) {
-            if (this.mode === "mainTerminal") {
-                // For main terminal, insert text at current cursor position
-                const beforeCursor = this.terminalInputBuffer.slice(0, this.cursorPosition);
-                const afterCursor = this.terminalInputBuffer.slice(this.cursorPosition);
-
-                // Clear the current line and rewrite it
-                this.clearCurrentLine();
-
-                // Update the buffer with inserted text
-                this.terminalInputBuffer = beforeCursor + text + afterCursor;
-                this.terminal.write(this.terminalInputBuffer);
-
-                // Move cursor to the correct position (after the pasted text)
-                this.cursorPosition += text.length;
-                const backspaces = "\b".repeat(afterCursor.length);
-                this.terminal.write(backspaces);
-
-            } else if (this.mode === "interactive") {
-                this.terminal.paste(text);
-            }
         },
     }
 };

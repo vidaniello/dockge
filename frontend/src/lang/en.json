@@ -477,5 +477,13 @@
     "folderLeave": "Move out of the folder",
     "dockgeKeysLost": "The saved compose.yaml does not have these entries any more: {0}",
     "buildUnknown": "Local build (commit unknown)",
-    "newBuildHelp": "Build {0} is available: update the Dockge image"
+    "newBuildHelp": "Build {0} is available: update the Dockge image",
+    "stackConsole": "Console in the stack folder",
+    "terminalEnded": "session ended",
+    "terminalReopen": "Open again",
+    "terminalNew": "New session",
+    "terminalOpen": "Open",
+    "terminalClose": "End the session",
+    "terminalUser": "User",
+    "terminalUserHelp": "Name or number, also with the group (e.g. root or 1000:1000). Leave empty for the default user of the image."
 }

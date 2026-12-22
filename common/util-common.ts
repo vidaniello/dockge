@@ -227,6 +227,10 @@ export function getContainerTerminalName(endpoint : string, container : string) 
     return "container-" + endpoint + "-" + container;
 }
 
+export function getStackConsoleTerminalName(endpoint : string, stackName : string) {
+    return "stack-console-" + endpoint + "-" + stackName;
+}
+
 export function getContainerExecTerminalName(endpoint : string, stackName : string, container : string, index : number) {
     return "container-exec-" + endpoint + "-" + stackName + "-" + container + "-" + index;
 }

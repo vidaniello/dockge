@@ -1,7 +1,7 @@
 import { DockgeServer } from "../dockge-server";
 import { callbackError, callbackResult, checkLogin, DockgeSocket, ValidationError } from "../util-server";
 import { log } from "../log";
-import { InteractiveTerminal, MainTerminal, Terminal } from "../terminal";
+import { ContainerTerminal, InteractiveTerminal, MainTerminal, Terminal } from "../terminal";
 import { Stack } from "../stack";
 import { AgentSocketHandler } from "../agent-socket-handler";
 import { AgentSocket } from "../../common/agent-socket";
@@ -71,6 +71,30 @@ export class TerminalSocketHandler extends AgentSocketHandler {
             }
         });
 
+        // Console in the folder of a stack
+        agentSocket.on("stackConsole", async (stackName : unknown, callback) => {
+            try {
+                checkLogin(socket);
+
+                if (!server.config.enableConsole) {
+                    throw new ValidationError("Console is not enabled.");
+                }
+
+                if (typeof(stackName) !== "string") {
+                    throw new ValidationError("Stack name must be a string.");
+                }
+
+                const stack = await Stack.getStack(server, stackName);
+                await stack.joinConsole(socket);
+
+                callbackResult({
+                    ok: true,
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
         // Check if MainTerminal is enabled
         agentSocket.on("checkMainTerminal", async (callback) => {
             try {
@@ -83,8 +107,40 @@ export class TerminalSocketHandler extends AgentSocketHandler {
             }
         });
 
+        // Open sessions of the terminal of a service
+        agentSocket.on("listContainerTerminals", async (stackName : unknown, serviceName : unknown, callback) => {
+            try {
+                checkLogin(socket);
+                callbackResult({
+                    ok: true,
+                    sessions: ContainerTerminal.list(socket.endpoint, String(stackName), String(serviceName)),
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        // End a session of the terminal of a service, or a console
+        agentSocket.on("endTerminal", async (terminalName : unknown, callback) => {
+            try {
+                checkLogin(socket);
+                const terminal = Terminal.getTerminal(String(terminalName));
+                if (terminal instanceof InteractiveTerminal) {
+                    await terminal.end();
+                }
+                callbackResult({
+                    ok: true,
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
         // Interactive Terminal for containers
-        agentSocket.on("interactiveTerminal", async (stackName : unknown, serviceName : unknown, shell : unknown, callback) => {
+        // options (optional): { index? : number, user? : string }
+        agentSocket.on("interactiveTerminal", async (stackName : unknown, serviceName : unknown, shell : unknown, ...rest : unknown[]) => {
+            const callback = rest[rest.length - 1];
+            const options = rest.length > 1 && rest[0] && typeof(rest[0]) === "object" ? rest[0] as { index? : unknown, user? : unknown } : {};
             try {
                 checkLogin(socket);
 
@@ -105,7 +161,10 @@ export class TerminalSocketHandler extends AgentSocketHandler {
 
                 // Get stack
                 const stack = await Stack.getStack(server, stackName);
-                stack.joinContainerTerminal(socket, serviceName, shell);
+                await stack.joinContainerTerminal(socket, serviceName, shell, {
+                    index: Number(options.index ?? 0),
+                    user: typeof(options.user) === "string" ? options.user : "",
+                });
 
                 callbackResult({
                     ok: true,

@@ -441,5 +441,13 @@
     "folderLeave": "Togli dalla cartella",
     "dockgeKeysLost": "Il compose.yaml salvato non contiene più: {0}",
     "buildUnknown": "Build locale (commit sconosciuto)",
-    "newBuildHelp": "È disponibile la build {0}: aggiorna l'immagine di Dockge"
+    "newBuildHelp": "È disponibile la build {0}: aggiorna l'immagine di Dockge",
+    "stackConsole": "Console nella cartella dello stack",
+    "terminalEnded": "sessione terminata",
+    "terminalReopen": "Riapri",
+    "terminalNew": "Nuova sessione",
+    "terminalOpen": "Apri",
+    "terminalClose": "Termina la sessione",
+    "terminalUser": "Utente",
+    "terminalUserHelp": "Nome o numero, anche con il gruppo (es. root o 1000:1000). Lascia vuoto per l'utente predefinito dell'immagine."
 }

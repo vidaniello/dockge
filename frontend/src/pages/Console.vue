@@ -1,13 +1,19 @@
 <template>
     <transition name="slide-fade" appear>
         <div v-if="!processing">
-            <h1 class="mb-3">{{ $t("console") }}</h1>
+            <h1 class="mb-3">
+                {{ $t("console") }}
+                <template v-if="stackName">- <router-link :to="stackURL">{{ stackName }}</router-link></template>
+            </h1>
 
             <ExpandableBox v-if="enableConsole" title="" resizable storage-key="console" :height="defaultHeight" :min-height="200">
                 <template #title>
                     <span class="copy-hint">{{ $t("terminalCopyPasteHint") }}</span>
                 </template>
-                <Terminal class="terminal" :rows="20" mode="mainTerminal" name="console" :endpoint="endpoint"></Terminal>
+                <template #actions>
+                    <button v-if="ended" class="btn btn-sm btn-primary" @click="reopen">{{ $t("terminalReopen") }}</button>
+                </template>
+                <Terminal :key="attempt" class="terminal" :rows="20" mode="mainTerminal" :name="terminalName" :stack-name="stackName" :endpoint="endpoint" @ended="ended = true"></Terminal>
             </ExpandableBox>
 
             <div v-else class="alert alert-warning shadow-box" role="alert">
@@ -34,6 +40,7 @@
 </template>
 
 <script>
+import { getStackConsoleTerminalName } from "../../../common/util-common";
 import ExpandableBox from "../components/ExpandableBox.vue";
 
 export default {
@@ -44,6 +51,8 @@ export default {
         return {
             processing: true,
             enableConsole: false,
+            ended: false,
+            attempt: 0,
         };
     },
     computed: {
@@ -53,6 +62,16 @@ export default {
         endpoint() {
             return this.$route.params.endpoint || "";
         },
+        /** Set when the console starts in the folder of a stack */
+        stackName() {
+            return this.$route.params.stackName || "";
+        },
+        stackURL() {
+            return `/compose/${this.stackName}` + (this.endpoint ? `/${this.endpoint}` : "");
+        },
+        terminalName() {
+            return this.stackName ? getStackConsoleTerminalName(this.endpoint, this.stackName) : "console";
+        },
     },
     mounted() {
         this.$root.emitAgent(this.endpoint, "checkMainTerminal", (res) => {
@@ -61,7 +80,10 @@ export default {
         });
     },
     methods: {
-
+        reopen() {
+            this.ended = false;
+            this.attempt++;
+        },
     }
 };
 </script>

@@ -52,6 +52,11 @@ Spesso i servizi hanno bisogno di file di configurazione. Ragionare su un gestor
 
 ## 5. Terminali: Console interattiva e miglioramenti del terminale dei servizi
 
+> **Stato**: fatto.
+> - **Console** interattiva: ogni tasto va subito alla shell, quindi Tab, cronologia, vim, nano, less e htop funzionano; `TERM` è `xterm-256color`. Nell'immagine ci sono `nano` e `less`. Dal menu dello stack, "Console nella cartella dello stack" (solo con `DOCKGE_ENABLE_CONSOLE=true`).
+> - **Terminale dei servizi**: `bash` e, se non c'è, `sh` da solo; più sessioni in schede, ciascuna con il suo utente; le sessioni restano aperte cambiando pagina e si ritrovano tornando; chiudere una scheda termina anche la shell nel container. Quando la shell finisce compaiono "sessione terminata" e "Riapri".
+> - Con un agent di una versione precedente resta il terminale singolo, con "Switch to sh".
+
 ### Console generale in modalità interattiva
 
 Oggi la Console (`DOCKGE_ENABLE_CONSOLE=true`) è "a righe": il testo resta nel browser fino a Invio, poi la riga intera va a bash (`mode="mainTerminal"` in `frontend/src/components/Terminal.vue`, `MainTerminal` in `backend/terminal.ts`). Per questo non funzionano Tab, la cronologia con le frecce e i programmi che leggono un tasto alla volta (vim, nano, htop, less).

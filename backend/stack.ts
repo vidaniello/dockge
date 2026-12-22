@@ -11,12 +11,12 @@ import {
     CREATED_FILE,
     getCombinedTerminalName,
     getComposeTerminalName, getContainerExecTerminalName,
-    getServiceLogTerminalName, isValidServiceName,
+    getServiceLogTerminalName, getStackConsoleTerminalName, isValidServiceName,
     PROGRESS_TERMINAL_ROWS,
     RUNNING, TERMINAL_ROWS,
     UNKNOWN
 } from "../common/util-common";
-import { InteractiveTerminal, Terminal } from "./terminal";
+import { ContainerTerminal, MainTerminal, Terminal } from "./terminal";
 import childProcessAsync from "promisify-child-process";
 import { Settings } from "./settings";
 import { deleteIn, setStringIn } from "./yaml-text-edit";
@@ -24,6 +24,13 @@ import { analyzeBindMounts, BindMountAnalysis, bindMountWarnings, rewriteBindMou
 import { imageUpdateChecker } from "./image-update-checker";
 import { getMappedFolder, renameMappedStack, setMappedFolder, syncFolderMap } from "./stack-folder-map";
 import { EXITED_CONTAINERS_ARGS, parseFailedProjects, statusConvert } from "./stack-status";
+
+/**
+ * Command of a shell in a container. Many images (Alpine, busybox) do not have bash: sh is used instead.
+ */
+export function shellCommand(shell : string) : string[] {
+    return shell === "bash" ? [ "sh", "-c", "command -v bash >/dev/null 2>&1 && exec bash || exec sh" ] : [ shell ];
+}
 
 export interface SaveOptions {
     /** Create the folder of a new stack as a ZFS dataset (undefined: default of the settings) */
@@ -974,16 +981,54 @@ export class Stack {
         }
     }
 
-    async joinContainerTerminal(socket: DockgeSocket, serviceName: string, shell : string = "sh", index: number = 0) {
+    /**
+     * Shell in the container of a service
+     * @param socket Socket
+     * @param serviceName Service name
+     * @param shell "bash" (or sh, if the image does not have bash), or another shell
+     * @param options index: number of the session (more sessions can be open); user: user of the container ("" = default)
+     */
+    async joinContainerTerminal(socket: DockgeSocket, serviceName: string, shell : string = "sh", options : { index? : number, user? : string } = {}) {
+        const { index = 0, user = "" } = options;
+        if (!isValidServiceName(serviceName)) {
+            throw new ValidationError("Invalid service name");
+        }
+        if (!Number.isInteger(index) || index < 0 || index >= 100) {
+            throw new ValidationError("Invalid session");
+        }
+        if (user && !/^[A-Za-z0-9_][A-Za-z0-9_.-]*(:[A-Za-z0-9_][A-Za-z0-9_.-]*)?$/.test(user)) {
+            throw new ValidationError("Invalid user");
+        }
+
         const terminalName = getContainerExecTerminalName(socket.endpoint, this.name, serviceName, index);
         let terminal = Terminal.getTerminal(terminalName);
 
         if (!terminal) {
-            terminal = new InteractiveTerminal(this.server, terminalName, "docker", this.getComposeOptions("exec", serviceName, shell), this.path);
+            const args = this.getComposeOptions("exec", ...(user ? [ "--user", user ] : []), serviceName, ...shellCommand(shell));
+            terminal = new ContainerTerminal(this.server, terminalName, args, this.path, {
+                endpoint: socket.endpoint,
+                stackName: this.name,
+                serviceName,
+                index,
+                user,
+            });
             terminal.rows = TERMINAL_ROWS;
             log.debug("joinContainerTerminal", "Terminal created");
         }
 
+        terminal.join(socket);
+        terminal.start();
+    }
+
+    /**
+     * Console of Dockge that starts in the folder of the stack
+     */
+    async joinConsole(socket : DockgeSocket) {
+        if (!this.isManagedByDockge) {
+            throw new ValidationError("Stack is not managed by Dockge.");
+        }
+        const terminalName = getStackConsoleTerminalName(socket.endpoint, this.name);
+        const terminal = Terminal.getTerminal(terminalName) ?? new MainTerminal(this.server, terminalName, this.path);
         terminal.join(socket);
         terminal.start();
     }
