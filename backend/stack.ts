@@ -9,8 +9,7 @@ import {
     COMBINED_TERMINAL_COLS,
     COMBINED_TERMINAL_ROWS,
     CREATED_FILE,
-    CREATED_STACK,
-    EXITED, getCombinedTerminalName,
+    getCombinedTerminalName,
     getComposeTerminalName, getContainerExecTerminalName,
     getServiceLogTerminalName, isValidServiceName,
     PROGRESS_TERMINAL_ROWS,
@@ -23,6 +22,7 @@ import { Settings } from "./settings";
 import { deleteIn, setStringIn } from "./yaml-text-edit";
 import { analyzeBindMounts, BindMountAnalysis, bindMountWarnings, rewriteBindMounts } from "./bind-mounts";
 import { imageUpdateChecker } from "./image-update-checker";
+import { EXITED_CONTAINERS_ARGS, parseFailedProjects, statusConvert } from "./stack-status";
 
 export interface SaveOptions {
     /** Create the folder of a new stack as a ZFS dataset (undefined: default of the settings) */
@@ -637,6 +637,7 @@ export class Stack {
         }
 
         let composeList = JSON.parse(res.stdout.toString());
+        const statusList = await this.convertComposeList(composeList);
 
         for (let composeStack of composeList) {
             let stack = stackList.get(composeStack.Name);
@@ -651,7 +652,7 @@ export class Stack {
                 stackList.set(composeStack.Name, stack);
             }
 
-            stack._status = this.statusConvert(composeStack.Status);
+            stack._status = statusList.get(composeStack.Name) ?? UNKNOWN;
             stack._configFilePath = composeStack.ConfigFiles;
         }
 
@@ -663,42 +664,40 @@ export class Stack {
      * Not all status will be returned, only the stack that is deployed or created to `docker compose` will be returned
      */
     static async getStatusList() : Promise<Map<string, number>> {
-        let statusList = new Map<string, number>();
-
         let res = await childProcessAsync.spawn("docker", [ "compose", "ls", "--all", "--format", "json" ], {
             encoding: "utf-8",
         });
 
         if (!res.stdout) {
-            return statusList;
+            return new Map<string, number>();
         }
 
-        let composeList = JSON.parse(res.stdout.toString());
-
-        for (let composeStack of composeList) {
-            statusList.set(composeStack.Name, this.statusConvert(composeStack.Status));
-        }
-
-        return statusList;
+        return this.convertComposeList(JSON.parse(res.stdout.toString()));
     }
 
     /**
-     * Convert the status string from `docker compose ls` to the status number
-     * Input Example: "exited(1), running(1)"
-     * @param status
+     * Convert the output of `docker compose ls` to the status number of each project.
+     * `docker compose ls` does not tell the exit codes: they are read only if a project has both exited and running containers.
      */
-    static statusConvert(status : string) : number {
-        if (status.startsWith("created")) {
-            return CREATED_STACK;
-        } else if (status.includes("exited")) {
-            // If one of the service is exited, we consider the stack is exited
-            return EXITED;
-        } else if (status.startsWith("running")) {
-            // If there is no exited services, there should be only running services
-            return RUNNING;
-        } else {
-            return UNKNOWN;
+    private static async convertComposeList(composeList : { Name : string, Status : string }[]) : Promise<Map<string, number>> {
+        let failedProjects : Set<string> | undefined;
+
+        if (composeList.some(({ Status }) => Status.includes("exited") && Status.includes("running"))) {
+            try {
+                const res = await childProcessAsync.spawn("docker", EXITED_CONTAINERS_ARGS, {
+                    encoding: "utf-8",
+                });
+                failedProjects = parseFailedProjects(res.stdout?.toString() ?? "");
+            } catch (e) {
+                // Exit codes unknown: the stacks with an exited container are shown as exited
+                log.warn("convertComposeList", `Failed to read the exit codes: ${e instanceof Error ? e.message : e}`);
+            }
         }
+
+        return new Map(composeList.map(({ Name, Status }) => [
+            Name,
+            statusConvert(Status, failedProjects !== undefined && !failedProjects.has(Name)),
+        ]));
     }
 
     static async getStack(server: DockgeServer, stackName: string, skipFSOperations = false) : Promise<Stack> {
