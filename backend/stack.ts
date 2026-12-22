@@ -524,8 +524,10 @@ export class Stack {
     /**
      * @param socket Socket
      * @param options destroyDatasets: when the stack is a ZFS dataset, destroy it with its children and snapshots
+     * @returns datasetsKept: not empty when only the containers were removed, because the stack folder is (or contains)
+     * these datasets and destroyDatasets was not set. The stack still exists.
      */
-    async delete(socket? : DockgeSocket, options : { destroyDatasets? : boolean } = {}) : Promise<number> {
+    async delete(socket? : DockgeSocket, options : { destroyDatasets? : boolean } = {}) : Promise<{ datasetsKept : string[] }> {
         await this.checkNoJob("delete");
         const terminalName = getComposeTerminalName(socket?.endpoint ?? "", this.name);
         let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", this.getComposeOptions("down", "--remove-orphans"), this.path, this.outputListener);
@@ -538,11 +540,11 @@ export class Stack {
         const datasets = datasetsInside(this.path);
         if (datasets.length > 0) {
             if (!options.destroyDatasets) {
-                throw new ValidationError(`The containers were removed. The stack folder is (or contains) a ZFS dataset (${datasets.join(", ")}): its data was kept. Choose to delete the datasets too, or destroy them in TrueNAS.`);
+                return { datasetsKept: datasets };
             }
             const { destroyStackDatasets } = await import("./zfs/datasets");
             await destroyStackDatasets(this.server, this.name);
-            return exitCode;
+            return { datasetsKept: [] };
         }
 
         // Remove the stack folder
@@ -551,7 +553,7 @@ export class Stack {
             force: true
         });
 
-        return exitCode;
+        return { datasetsKept: [] };
     }
 
     async updateStatus() {

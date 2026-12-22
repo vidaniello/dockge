@@ -226,7 +226,7 @@ export default {
     }
     .endpoint {
         font-size: 12px;
-        color: $dark-font-color3;
+        color: var(--muted-text);
     }
 }
 

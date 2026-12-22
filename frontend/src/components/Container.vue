@@ -412,9 +412,13 @@ export default defineComponent({
 .container {
     .image {
         font-size: 0.8rem;
-        color: #6c757d;
+        color: var(--muted-text);
         .tag {
             color: #33383b;
+
+            .dark & {
+                color: $dark-font-color;
+            }
         }
     }
 
@@ -429,7 +433,7 @@ export default defineComponent({
 
     .stats {
         font-size: 0.8rem;
-        color: #6c757d;
+        color: var(--muted-text);
     }
 }
 </style>

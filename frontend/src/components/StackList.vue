@@ -170,7 +170,6 @@ import StackRootDropZone from "../components/StackRootDropZone.vue";
 import FolderNameInput from "../components/FolderNameInput.vue";
 import { DragDropProvider, KeyboardSensor, PointerSensor } from "@dnd-kit/vue";
 import { PointerActivationConstraints } from "@dnd-kit/dom";
-import { CREATED_FILE, CREATED_STACK, EXITED, RUNNING, UNKNOWN } from "../../../common/util-common";
 import { reactive } from "vue";
 
 const OPEN_GROUPS_KEY = "dockge.sidebar.openGroups";
@@ -420,30 +419,7 @@ export default {
                     return 1;
                 }
 
-                // sort by status
-                if (m1.status !== m2.status) {
-                    if (m2.status === RUNNING) {
-                        return 1;
-                    } else if (m1.status === RUNNING) {
-                        return -1;
-                    } else if (m2.status === EXITED) {
-                        return 1;
-                    } else if (m1.status === EXITED) {
-                        return -1;
-                    } else if (m2.status === CREATED_STACK) {
-                        return 1;
-                    } else if (m1.status === CREATED_STACK) {
-                        return -1;
-                    } else if (m2.status === CREATED_FILE) {
-                        return 1;
-                    } else if (m1.status === CREATED_FILE) {
-                        return -1;
-                    } else if (m2.status === UNKNOWN) {
-                        return 1;
-                    } else if (m1.status === UNKNOWN) {
-                        return -1;
-                    }
-                }
+                // Not by status: a stack must not move when it starts or stops
                 return m1.name.localeCompare(m2.name);
             });
 
@@ -998,7 +974,7 @@ export default {
     cursor: pointer;
     font-size: 14px;
     font-weight: 500;
-    color: $dark-font-color3;
+    color: var(--muted-text);
     padding: 8px 10px;
     display: flex;
     align-items: center;
@@ -1047,7 +1023,7 @@ export default {
     padding: 8px;
     text-align: center;
     font-size: 13px;
-    color: $dark-font-color3;
+    color: var(--muted-text);
     border: 1px dashed rgba(128, 128, 128, 0.5);
     border-radius: 10px;
 
@@ -1061,7 +1037,7 @@ export default {
     cursor: pointer;
     font-size: 14px;
     font-weight: 500;
-    color: $dark-font-color3;
+    color: var(--muted-text);
     padding-left: 10px;
     padding-right: 10px;
     display: flex;

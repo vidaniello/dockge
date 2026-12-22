@@ -95,10 +95,11 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 }
                 const stack = await Stack.getStack(server, name);
 
+                let datasetsKept : string[];
                 try {
-                    await stack.delete(socket, {
+                    ({ datasetsKept } = await stack.delete(socket, {
                         destroyDatasets,
-                    });
+                    }));
                 } catch (e) {
                     server.sendStackList();
                     throw e;
@@ -107,8 +108,10 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 server.sendStackList();
                 callbackResult({
                     ok: true,
-                    msg: "Deleted",
+                    // Only the containers were removed: the stack is still there
+                    msg: datasetsKept.length > 0 ? "deleteStackKept" : "Deleted",
                     msgi18n: true,
+                    datasetsKept,
                 }, callback);
 
             } catch (e) {

@@ -410,6 +410,8 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+@import "../styles/vars";
+
 .update-row {
     display: block;
     padding: 8px 10px;
@@ -423,17 +425,15 @@ export default {
     }
 
     .update-icon {
-        color: #f8a306;
+        color: $warning;
     }
 
     .update-services {
         padding-left: 24px;
-        color: #8a929b;
+        color: var(--muted-text);
         word-break: break-all;
     }
 }
-
-@import "../styles/vars";
 
 .num {
     font-size: 30px;
@@ -479,7 +479,7 @@ table {
 
 .remove-agent {
     cursor: pointer;
-    color: rgba(255, 255, 255, 0.3);
+    color: var(--muted-text);
 }
 
 .agent {

@@ -439,7 +439,7 @@
             </BModal>
 
             <!-- Delete Dialog -->
-            <BModal v-model="showDeleteDialog" :title="$t('deleteStack')" :cancelTitle="$t('cancel')" :okTitle="$t('deleteStack')" okVariant="danger" :okDisabled="!deleteReady" @ok="deleteDialog">
+            <BModal v-model="showDeleteDialog" :title="$t('deleteStack')" :cancelTitle="$t('cancel')" :okTitle="keepDatasets ? $t('deleteStackKeepButton') : $t('deleteStack')" :okVariant="keepDatasets ? 'primary' : 'danger'" :okDisabled="!deleteReady" @ok="deleteDialog">
                 <template v-if="deleteInfo && deleteInfo.datasets.length > 0">
                     <div class="form-check mb-2">
                         <input id="delete-destroy" v-model="deleteMode" class="form-check-input" type="radio" value="destroy" :disabled="!deleteInfo.canDestroy">
@@ -688,6 +688,11 @@ export default {
                 }
             }
             return [ ...roots ].sort();
+        },
+
+        /** Delete dialog of a stack with datasets: remove only the containers */
+        keepDatasets() {
+            return this.deleteInfo?.datasets?.length > 0 && this.deleteMode === "keep";
         },
 
         deleteReady() {
@@ -1428,7 +1433,8 @@ export default {
             } : {};
             this.$root.emitAgent(this.endpoint, "deleteStack", this.stack.name, options, (res) => {
                 this.$root.toastRes(res);
-                if (res.ok) {
+                // Datasets kept: only the containers were removed, the stack is still there
+                if (res.ok && !(res.datasetsKept?.length > 0)) {
                     this.$router.push("/");
                 }
             });
@@ -1573,13 +1579,12 @@ export default {
 @import "../styles/vars.scss";
 
 .delete-warning {
-    border-radius: 10px;
-    word-break: break-all;
+    overflow-wrap: anywhere;
 }
 
 .storage-icon,
 .storage-muted {
-    color: #6c757d;
+    color: var(--muted-text);
 
     .dark & {
         color: $dark-font-color;
@@ -1667,6 +1672,6 @@ export default {
 
 .agent-name {
     font-size: 13px;
-    color: $dark-font-color3;
+    color: var(--muted-text);
 }
 </style>

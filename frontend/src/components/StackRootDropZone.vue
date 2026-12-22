@@ -47,7 +47,7 @@ export default {
     padding: 10px;
     text-align: center;
     font-size: 13px;
-    color: $dark-font-color3;
+    color: var(--muted-text);
     border: 1px dashed rgba(128, 128, 128, 0.5);
     border-radius: 10px;
     transition: background-color 0.15s, border-color 0.15s;

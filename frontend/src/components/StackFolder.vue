@@ -274,7 +274,7 @@ export default {
     .chevron {
         transition: transform 0.15s ease-in-out;
         width: 10px;
-        color: $dark-font-color3;
+        color: var(--muted-text);
 
         &.open {
             transform: rotate(90deg);
@@ -347,7 +347,7 @@ export default {
 .empty-folder {
     font-size: 12px;
     font-style: italic;
-    color: $dark-font-color3;
+    color: var(--muted-text);
     padding-top: 4px;
     padding-bottom: 6px;
 }

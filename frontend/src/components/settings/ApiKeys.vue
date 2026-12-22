@@ -66,8 +66,8 @@
         </div>
 
         <!-- New key (shown once) -->
-        <div v-if="newKey" class="alert alert-success">
-            <strong>{{ $t("apiKeyCreated") }}</strong>
+        <div v-if="newKey" class="shadow-box big-padding mb-4 new-key-box">
+            <strong><font-awesome-icon icon="exclamation-circle" class="text-warning" /> {{ $t("apiKeyCreated") }}</strong>
             <div class="d-flex align-items-center gap-2 mt-2">
                 <code class="new-key flex-grow-1">{{ newKey }}</code>
                 <button class="btn btn-sm btn-normal" @click="copy(newKey)"><font-awesome-icon icon="copy" /> {{ $t("copy") }}</button>
@@ -299,12 +299,16 @@ export default {
     }
 }
 
+.new-key-box {
+    border: 1px solid $primary;
+}
+
 .new-key {
     word-break: break-all;
     font-size: 15px;
     padding: 6px 10px;
     border-radius: 6px;
-    background-color: rgba(0, 0, 0, 0.15);
+    background-color: rgba(128, 128, 128, 0.15);
 }
 
 .config-example {

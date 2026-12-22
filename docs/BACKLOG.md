@@ -2,12 +2,16 @@
 
 ## 1. Barra laterale: gli stack non devono riordinarsi quando cambia lo stato
 
+> **Stato**: fatto. Ordine di default solo per nome; gli stack ordinati a mano mantengono la loro posizione.
+
 Quando uno stack cambia stato (attivo, inattivo, fermo) si sposta in alto o in basso nella barra laterale: Dockge ordina di default gli stack per stato. In questa versione deve valere solo l'ordine scelto dall'utente: gli stack non devono riordinarsi da soli.
 
 - Dove: `frontend/src/components/StackList.vue`, computed `agentStackList`. La lista è ordinata per "gestito da Dockge", poi per stato (`RUNNING`, `EXITED`, `CREATED_STACK`, ...), poi per nome; quell'ordine diventa l'ordine di default degli stack non ancora ordinati a mano in `buildFolderTree()`.
 - Proposta: ordine di default solo alfabetico (cartelle, poi stack per nome). Lo stato non deve influire; gli stack ordinati a mano mantengono la posizione salvata (`stackFolderOrder`).
 
 ## 2. Tema chiaro: alcuni campi di input restano scuri
+
+> **Stato**: fatto. I campi di porte, volumi, variabili, reti e dipendenze usano lo sfondo e il colore della riga, in entrambi i temi; il campo delle porte non esce più dal riquadro.
 
 In modalità chiara alcuni campi restano con lo sfondo scuro, sicuramente quelli della scheda che si apre premendo "Modifica" su un servizio di uno stack.
 
@@ -94,6 +98,8 @@ Oggi dalle API/MCP c'è solo `exec_in_service` (`backend/api/operations.ts`): es
 
 ## 8. Riquadri di avviso (`.alert`) a forma di pillola
 
+> **Stato**: fatto. `.alert` ha angoli di 10px e una variante per il tema scuro, con `<code>` leggibile; la chiave API nuova è una scheda come le altre.
+
 Il riquadro con la chiave API appena creata (Impostazioni → Chiavi API, "Copia la chiave adesso: non verrà più mostrata") ha la forma di un ovale, è azzurro pieno e non segue lo stile delle altre schede. Non è l'unico caso: lo stesso problema riguarda tutti gli avvisi `.alert` dell'interfaccia.
 
 **Causa**: in `frontend/src/styles/vars.scss` c'è `$border-radius: 50rem` (pensato per pulsanti e campi a pillola). Bootstrap 5.3 lo usa per molti componenti tramite `--bs-border-radius`, compresi gli `.alert`: con una riga sola diventano una pillola, con più righe un ovale che taglia il testo agli angoli.
@@ -168,6 +174,8 @@ La home (`frontend/src/pages/DashboardHome.vue`) conta tutti gli stack, compresi
 
 ## 12. Impostazioni: controllo completo del tema chiaro e scuro
 
+> **Stato**: fatto. Controllate con screenshot tutte le pagine delle Impostazioni nei due temi. Testo secondario con `var(--muted-text)`, editor del Global .env con il tema giusto, frecce dei menu e caselle visibili nel tema scuro.
+
 In alcune pagine delle Impostazioni, nel tema scuro qualcosa non si legge bene, e nel tema chiaro alcuni campi sono rimasti con i colori del tema scuro.
 
 - Passare tutte le voci del menu (Generale, Aspetto, Sicurezza, Global .env, Chiavi API, Archiviazione, Informazioni) nei due temi, con screenshot prima e dopo.
@@ -176,10 +184,14 @@ In alcune pagine delle Impostazioni, nel tema scuro qualcosa non si legge bene, 
 
 ## 13. Leggibilità: selezione del testo nel tema chiaro e segnaposto nel tema scuro
 
+> **Stato**: fatto. Colori della selezione (`$selection-color`, `$dark-selection-color`) e dei segnaposto (`--muted-text`) per i due temi.
+
 - **Tema chiaro**: la selezione del testo nei campi editabili (input, textarea, editor CodeMirror) si vede poco. Controllare `.cm-selectionBackground` in `frontend/src/styles/main.scss` e aggiungere un colore di `::selection` per input e textarea con contrasto sufficiente.
 - **Tema scuro**: alcuni segnaposto (placeholder) sono poco leggibili, ad esempio quello del campo "Docker Run" (`docker run ...`, `textarea.docker-run` in `frontend/src/pages/DashboardHome.vue`) sopra il pulsante "Converti a compose". Definire un colore dei placeholder per il tema scuro valido per tutti i campi.
 
 ## 14. Eliminazione di uno stack dataset: dataset elencati due volte
+
+> **Stato**: fatto. `zfsDatasetsInside()` in `backend/zfs/mountinfo.ts` elenca ogni dataset una volta; lo stesso doppione è stato tolto dalla ricerca dei dati nascosti.
 
 Nella finestra di eliminazione (e nel messaggio d'errore) ogni dataset compare due volte:
 
@@ -195,6 +207,8 @@ pool1/dockge_custom/stacks/zftest2-clone2
 - **Correzione**: togliere i doppioni in `datasetsInside()` (e controllare gli altri punti che contano i mount: `mountsInside`, ricerca dei dati nascosti, `planStackDatasetRename`).
 
 ## 15. Eliminazione di uno stack dataset: l'opzione "conserva i dati" non è chiara e finisce in errore
+
+> **Stato**: fatto. L'opzione resta, con il nome "Rimuovi i container (come Down) e conserva lo stack e i suoi dati": finisce con un messaggio di successo e si rimane sulla pagina dello stack. In `delete_stack` la risposta ha `deleted: false`, `datasetsKept` e una spiegazione.
 
 "Rimuovi solo i container e conserva i dati (lo stack resta nell'elenco)" esegue `docker compose down` e poi si ferma, perché la cartella è un dataset. Il risultato è quello promesso: container rimossi, dati e stack intatti. Ma viene riportato come un errore ("The containers were removed. The stack folder is (or contains) a ZFS dataset…"), e non è chiaro a cosa serva.
 

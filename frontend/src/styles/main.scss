@@ -6,6 +6,15 @@
     font-family: BlinkMacSystemFont, segoe ui, Roboto, helvetica neue, Arial, noto sans, sans-serif, apple color emoji, segoe ui emoji, segoe ui symbol, noto color emoji;
 }
 
+// Secondary text and placeholders
+:root {
+    --muted-text: #{$muted-color};
+}
+
+.dark {
+    --muted-text: #{$dark-muted-color};
+}
+
 h1 {
     font-size: 32px;
 }
@@ -35,8 +44,25 @@ textarea.form-control {
     color: $maintenance !important;
 }
 
-::placeholder {
-    color: $dark-font-color3;
+::placeholder,
+.form-control::placeholder {
+    color: var(--muted-text);
+    opacity: 1;
+}
+
+input::selection,
+textarea::selection {
+    color: #000;
+    background-color: $selection-color;
+
+    .dark & {
+        color: #fff;
+        background-color: $dark-selection-color;
+    }
+}
+
+.text-muted {
+    color: var(--muted-text) !important;
 }
 
 .incident a,
@@ -254,7 +280,12 @@ optgroup {
 
     .form-check-input {
         background-color: $dark-bg2;
-        border-color: $dark-border-color;
+        border-color: $dark-font-color3;
+    }
+
+    .form-select {
+        // Same arrow as Bootstrap, light
+        --bs-form-select-bg-img: #{escape-svg(url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='none' stroke='#{$dark-font-color}' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/></svg>"))};
     }
 
     .input-group-text {
@@ -518,10 +549,20 @@ optgroup {
     }
 }
 
+// $border-radius (50rem, for buttons and fields) would turn the alerts into pills and ovals
+.alert {
+    border-radius: 10px;
+
+    code {
+        color: inherit;
+        background-color: rgba(0, 0, 0, 0.07);
+    }
+}
+
 .alert-success {
-    color: #122f21;
-    background-color: $primary;
-    border-color: $primary;
+    color: #0f5132;
+    background-color: #d1e7dd;
+    border-color: #badbcc;
 }
 
 .alert-info {
@@ -534,6 +575,20 @@ optgroup {
     color: #842029;
     background-color: #f8d7da;
     border-color: #f8d7da;
+}
+
+// Dark theme: dark background, colored border
+@each $name, $color in ("success": #4caf50, "info": $primary, "warning": $warning, "danger": $danger, "secondary": $dark-muted-color) {
+    .dark .alert-#{$name} {
+        color: mix($color, #fff, 35%);
+        background-color: mix($color, $dark-bg, 14%);
+        border-color: mix($color, $dark-bg, 55%);
+
+        code {
+            color: inherit;
+            background-color: rgba(255, 255, 255, 0.1);
+        }
+    }
 }
 
 .btn-success {
@@ -670,14 +725,16 @@ code {
 }
 
 .form-text {
-    color: $dark-font-color3;
+    color: var(--muted-text);
 }
 
 
 .cm-gutters {
 	background-color: transparent !important;
 }
-.dark [contenteditable="true"] {
+.dark [contenteditable="true"],
+// The selection is drawn behind the text: a background here would cover it
+.cm-content[contenteditable="true"] {
 	background-color: transparent !important;
 }
 .cm-editor {
@@ -687,7 +744,11 @@ code {
 	background-color: transparent !important;
 }
 .cm-selectionBackground {
-    background-color: #74c2ff3d !important;
+    background-color: $selection-color !important;
+
+    .dark & {
+        background-color: $dark-selection-color !important;
+    }
 }
 .cm-focused {
     outline: none !important;

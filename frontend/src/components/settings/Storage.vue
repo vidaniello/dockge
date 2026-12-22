@@ -378,11 +378,6 @@ export default {
     }
 }
 
-// The global $border-radius turns multi-line alerts into ovals (see docs/BACKLOG.md, 8)
-.alert {
-    border-radius: 10px;
-}
-
 .keep-input {
     width: 100px;
 }
