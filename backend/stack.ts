@@ -11,18 +11,26 @@ import {
     CREATED_FILE,
     getCombinedTerminalName,
     getComposeTerminalName, getContainerExecTerminalName,
-    getServiceLogTerminalName, isValidServiceName,
+    getServiceLogTerminalName, getStackConsoleTerminalName, isValidServiceName,
     PROGRESS_TERMINAL_ROWS,
     RUNNING, TERMINAL_ROWS,
     UNKNOWN
 } from "../common/util-common";
-import { InteractiveTerminal, Terminal } from "./terminal";
+import { ContainerTerminal, MainTerminal, Terminal } from "./terminal";
 import childProcessAsync from "promisify-child-process";
 import { Settings } from "./settings";
 import { deleteIn, setStringIn } from "./yaml-text-edit";
 import { analyzeBindMounts, BindMountAnalysis, bindMountWarnings, rewriteBindMounts } from "./bind-mounts";
 import { imageUpdateChecker } from "./image-update-checker";
+import { getMappedFolder, renameMappedStack, setMappedFolder, syncFolderMap } from "./stack-folder-map";
 import { EXITED_CONTAINERS_ARGS, parseFailedProjects, statusConvert } from "./stack-status";
+
+/**
+ * Command of a shell in a container. Many images (Alpine, busybox) do not have bash: sh is used instead.
+ */
+export function shellCommand(shell : string) : string[] {
+    return shell === "bash" ? [ "sh", "-c", "command -v bash >/dev/null 2>&1 && exec bash || exec sh" ] : [ shell ];
+}
 
 export interface SaveOptions {
     /** Create the folder of a new stack as a ZFS dataset (undefined: default of the settings) */
@@ -111,6 +119,7 @@ export class Stack {
             composeFileName: this._composeFileName,
             endpoint,
             folder: isManagedByDockge ? this.folder : "",
+            folderMismatch: isManagedByDockge && this.folderMismatch,
             imageUpdates: isManagedByDockge ? (imageUpdateChecker.get(this.name) ?? null) : null,
         };
     }
@@ -118,12 +127,25 @@ export class Stack {
     protected _folderCache? : { yaml: string, folder: string };
 
     /**
+     * Virtual folder of the stack in the sidebar: the one of the compose file or, if missing there, the copy in the
+     * database (see stack-folder-map.ts)
+     */
+    get folder() : string {
+        return this.composeFolder || getMappedFolder(this.name);
+    }
+
+    /** The compose file does not have the folder any more, only the database does */
+    get folderMismatch() : boolean {
+        return !this.composeFolder && getMappedFolder(this.name) !== "";
+    }
+
+    /**
      * Virtual folder of the stack in the sidebar, stored in the compose file as
      *   x-dockge:
      *     folder: media/arr
      * The folder only exists in Dockge's UI: the stack stays in <stacks dir>/<name> on disk.
      */
-    get folder() : string {
+    get composeFolder() : string {
         const composeYAML = this.composeYAML;
         if (this._folderCache && this._folderCache.yaml === composeYAML) {
             return this._folderCache.folder;
@@ -158,7 +180,7 @@ export class Stack {
     }
 
     /**
-     * Move the stack to a virtual folder ("" = no folder). Only x-dockge.folder is changed in the compose file.
+     * Move the stack to a virtual folder ("" = no folder). Only x-dockge.folder is changed in the compose file, and its copy in the database.
      * @param folder Folder path, e.g. "media/arr"
      */
     async setFolder(folder : string) {
@@ -188,11 +210,13 @@ export class Stack {
         } else if (doc.hasIn([ "x-dockge", "folder" ])) {
             updated = deleteIn(content, [ "x-dockge", "folder" ]);
         } else {
+            await setMappedFolder(this.name, "");
             return;
         }
 
         await fsAsync.writeFile(filePath, updated);
         this._composeYAML = undefined;
+        await setMappedFolder(this.name, folder);
     }
 
     /**
@@ -281,8 +305,9 @@ export class Stack {
      * Save the stack to the disk
      * @param isAdd
      * @param options dataset: create the folder of a new stack as a ZFS dataset (default: the ZFS settings)
+     * @returns lostKeys: entries of x-dockge (e.g. "urls") that were in the file and are not in the new content
      */
-    async save(isAdd : boolean, options : SaveOptions = {}) {
+    async save(isAdd : boolean, options : SaveOptions = {}) : Promise<{ lostKeys : string[] }> {
         this.validate();
 
         let dir = this.path;
@@ -308,6 +333,13 @@ export class Stack {
             }
         }
 
+        if (isAdd) {
+            // Not the folder of an old stack with this name
+            await setMappedFolder(this.name, "");
+        }
+
+        const lostKeys = isAdd ? [] : await this.lostDockgeKeys();
+
         // Write or overwrite the compose.yaml
         fs.writeFileSync(path.join(dir, this._composeFileName), this.composeYAML);
 
@@ -327,6 +359,27 @@ export class Stack {
             if (await fileExists(envPath)) {
                 fs.chownSync(envPath, uid, gid);
             }
+        }
+
+        return { lostKeys };
+    }
+
+    /**
+     * Entries of x-dockge in the compose file on disk that are missing in the content to save. Without the folder: it
+     * has a copy in the database.
+     */
+    private async lostDockgeKeys() : Promise<string[]> {
+        const keys = (content : string) => {
+            const value = yaml.parse(content)?.["x-dockge"];
+            return value && typeof value === "object" ? Object.keys(value) : [];
+        };
+        try {
+            const current = await fsAsync.readFile(path.join(this.path, this._composeFileName), "utf-8");
+            const next = keys(this.composeYAML);
+            return keys(current).filter((key) => key !== "folder" && !next.includes(key));
+        } catch (e) {
+            // No file, or not valid
+            return [];
         }
     }
 
@@ -502,6 +555,7 @@ export class Stack {
             fs.writeFileSync(path.join(renamed.path, renamed._composeFileName), content);
             renamed._composeYAML = undefined;
         }
+        await renameMappedStack(oldName, newName);
 
         if (wasRunning) {
             const terminalName = getComposeTerminalName(socket?.endpoint ?? "", newName);
@@ -544,6 +598,7 @@ export class Stack {
             }
             const { destroyStackDatasets } = await import("./zfs/datasets");
             await destroyStackDatasets(this.server, this.name);
+            await setMappedFolder(this.name, "");
             return { datasetsKept: [] };
         }
 
@@ -552,6 +607,7 @@ export class Stack {
             recursive: true,
             force: true
         });
+        await setMappedFolder(this.name, "");
 
         return { datasetsKept: [] };
     }
@@ -627,6 +683,8 @@ export class Stack {
 
             // Cache by copying
             this.managedStackList = new Map(stackList);
+
+            await syncFolderMap(stackList.values());
         }
 
         // Get status from docker compose ls
@@ -923,16 +981,54 @@ export class Stack {
         }
     }
 
-    async joinContainerTerminal(socket: DockgeSocket, serviceName: string, shell : string = "sh", index: number = 0) {
+    /**
+     * Shell in the container of a service
+     * @param socket Socket
+     * @param serviceName Service name
+     * @param shell "bash" (or sh, if the image does not have bash), or another shell
+     * @param options index: number of the session (more sessions can be open); user: user of the container ("" = default)
+     */
+    async joinContainerTerminal(socket: DockgeSocket, serviceName: string, shell : string = "sh", options : { index? : number, user? : string } = {}) {
+        const { index = 0, user = "" } = options;
+        if (!isValidServiceName(serviceName)) {
+            throw new ValidationError("Invalid service name");
+        }
+        if (!Number.isInteger(index) || index < 0 || index >= 100) {
+            throw new ValidationError("Invalid session");
+        }
+        if (user && !/^[A-Za-z0-9_][A-Za-z0-9_.-]*(:[A-Za-z0-9_][A-Za-z0-9_.-]*)?$/.test(user)) {
+            throw new ValidationError("Invalid user");
+        }
+
         const terminalName = getContainerExecTerminalName(socket.endpoint, this.name, serviceName, index);
         let terminal = Terminal.getTerminal(terminalName);
 
         if (!terminal) {
-            terminal = new InteractiveTerminal(this.server, terminalName, "docker", this.getComposeOptions("exec", serviceName, shell), this.path);
+            const args = this.getComposeOptions("exec", ...(user ? [ "--user", user ] : []), serviceName, ...shellCommand(shell));
+            terminal = new ContainerTerminal(this.server, terminalName, args, this.path, {
+                endpoint: socket.endpoint,
+                stackName: this.name,
+                serviceName,
+                index,
+                user,
+            });
             terminal.rows = TERMINAL_ROWS;
             log.debug("joinContainerTerminal", "Terminal created");
         }
 
+        terminal.join(socket);
+        terminal.start();
+    }
+
+    /**
+     * Console of Dockge that starts in the folder of the stack
+     */
+    async joinConsole(socket : DockgeSocket) {
+        if (!this.isManagedByDockge) {
+            throw new ValidationError("Stack is not managed by Dockge.");
+        }
+        const terminalName = getStackConsoleTerminalName(socket.endpoint, this.name);
+        const terminal = Terminal.getTerminal(terminalName) ?? new MainTerminal(this.server, terminalName, this.path);
         terminal.join(socket);
         terminal.start();
     }

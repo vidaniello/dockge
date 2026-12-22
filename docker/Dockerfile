@@ -18,6 +18,11 @@ RUN npm ci --omit=dev
 FROM louislam/dockge:base AS release
 WORKDIR /app
 
+# For the Console: an editor and a pager
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends nano less \
+    && rm -rf /var/lib/apt/lists/*
+
 # docker compose pinned to v5.0.2. From v5.1.0 compose parses the networks returned by the daemon strictly and fails
 # when a network has an IPv6 gateway written with its prefix ("fd..::1/64"), as the Docker daemon of TrueNAS SCALE
 # returns it: ParseAddr("...::1/64"): unexpected character, want colon. v5.0.2 is the last release that reads it.
@@ -47,6 +52,16 @@ RUN mkdir ./data
 # - https://github.com/sagemathinc/cocalc/issues/6963
 # - https://github.com/microsoft/node-pty/issues/630#issuecomment-1987212447
 ENV UV_USE_IO_URING=0
+
+# Which build this is, set by .github/workflows/docker-image.yml (empty in a local build)
+ARG DOCKGE_BUILD_NUMBER=""
+ARG DOCKGE_BUILD_COMMIT=""
+ARG DOCKGE_BUILD_DATE=""
+ARG DOCKGE_BUILD_REPOSITORY=""
+ENV DOCKGE_BUILD_NUMBER=${DOCKGE_BUILD_NUMBER} \
+    DOCKGE_BUILD_COMMIT=${DOCKGE_BUILD_COMMIT} \
+    DOCKGE_BUILD_DATE=${DOCKGE_BUILD_DATE} \
+    DOCKGE_BUILD_REPOSITORY=${DOCKGE_BUILD_REPOSITORY}
 
 VOLUME /app/data
 EXPOSE 5001

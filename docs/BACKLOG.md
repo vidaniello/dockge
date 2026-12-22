@@ -52,6 +52,11 @@ Spesso i servizi hanno bisogno di file di configurazione. Ragionare su un gestor
 
 ## 5. Terminali: Console interattiva e miglioramenti del terminale dei servizi
 
+> **Stato**: fatto.
+> - **Console** interattiva: ogni tasto va subito alla shell, quindi Tab, cronologia, vim, nano, less e htop funzionano; `TERM` è `xterm-256color`. Nell'immagine ci sono `nano` e `less`. Dal menu dello stack, "Console nella cartella dello stack" (solo con `DOCKGE_ENABLE_CONSOLE=true`).
+> - **Terminale dei servizi**: `bash` e, se non c'è, `sh` da solo; più sessioni in schede, ciascuna con il suo utente; le sessioni restano aperte cambiando pagina e si ritrovano tornando; chiudere una scheda termina anche la shell nel container. Quando la shell finisce compaiono "sessione terminata" e "Riapri".
+> - Con un agent di una versione precedente resta il terminale singolo, con "Switch to sh".
+
 ### Console generale in modalità interattiva
 
 Oggi la Console (`DOCKGE_ENABLE_CONSOLE=true`) è "a righe": il testo resta nel browser fino a Invio, poi la riga intera va a bash (`mode="mainTerminal"` in `frontend/src/components/Terminal.vue`, `MainTerminal` in `backend/terminal.ts`). Per questo non funzionano Tab, la cronologia con le frecce e i programmi che leggono un tasto alla volta (vim, nano, htop, less).
@@ -70,6 +75,8 @@ Oggi la Console (`DOCKGE_ENABLE_CONSOLE=true`) è "a righe": il testo resta nel 
 - **Più sessioni**: aprire più terminali sullo stesso servizio, in schede. Oggi il nome del terminale usa sempre l'indice 0 (`getContainerExecTerminalName(..., 0)`).
 
 ## 6. Sapere quale versione del fork è in esecuzione
+
+> **Stato**: fatto. Il workflow passa all'immagine numero di build, commit, data e repository (`backend/build-info.ts`); si vedono in Impostazioni → Informazioni, con il link al commit, e in `get_info` (`build`, `newBuild`). Il numero è quello dell'esecuzione del workflow, quindi non serve una numerazione a mano. Il controllo aggiornamenti confronta la build in uso con l'ultima pubblicata dal workflow di `vidaniello/dockge` (API pubblica di GitHub, ogni 12 ore, disattivabile); il pulsante "Nuovo aggiornamento" apre l'elenco delle modifiche. La pagina si ricarica da sola quando cambia la build. Funziona dalla prima immagine costruita con questa modifica.
 
 L'immagine usata è `ghcr.io/vidaniello/dockge:latest` e in Impostazioni → Informazioni la versione è quella di `package.json` (1.5.0, la stessa dell'originale): non si capisce quale build del fork sta girando.
 
@@ -149,6 +156,10 @@ Con le API dietro un reverse proxy HTTPS (es. Nginx Proxy Manager, con un nome d
 
 ## 10. docker compose: controllo automatico delle nuove versioni
 
+> **Stato**: fatto. `extra/test-compose-ipv6-gateway.ts` riproduce l'errore con un finto demone Docker: v5.0.2 compatibile; v5.1.0, v5.6.1 e v5.8.1 (l'ultima, dicembre 2026) no. Il workflow `compose-version.yml` prova ogni lunedì l'ultima versione, e quella fissata quando cambia il `Dockerfile`; si può anche avviare a mano con una versione a scelta. Quando una versione nuova va bene apre una issue con i checksum; se le issue del repository sono disattivate (com'è ora) l'esecuzione fallisce apposta, così GitHub manda un'email.
+> - **Da fare una volta**: nei fork i workflow pianificati vanno attivati dalla scheda **Actions** di GitHub.
+> - **Non fatto**: la segnalazione a docker/compose o moby.
+
 L'immagine fissa `docker compose` alla v5.0.2 (`docker/Dockerfile`): dalla v5.1.0 (provate fino alla v5.6.1) compose si ferma con `ParseAddr("…::1/64"): unexpected character, want colon` perché il demone Docker di TrueNAS restituisce il gateway IPv6 delle reti con il prefisso. Senza controllo resteremmo bloccati sulla v5.0.2 anche quando il problema verrà corretto.
 
 - **Test riproducibile**: uno script (es. `extra/test-compose-ipv6-gateway.ts`) avvia un finto Docker Engine API su socket Unix che risponde a `/_ping`, `/version`, `/networks`, `/containers/json`… con una rete del progetto che ha `IPAM.Config[].Gateway = "fdfe:b4b:2e4b:c::1/64"`, poi esegue `docker compose up -d --pull never` su un compose minimo con `DOCKER_HOST` puntato al socket. Esito: errore `ParseAddr` = versione non compatibile; qualsiasi altro errore successivo (es. creazione del container non implementata) = la rete è stata letta, compatibile.
@@ -218,6 +229,8 @@ pool1/dockge_custom/stacks/zftest2-clone2
 - In ogni caso il messaggio d'errore lato API (`delete_stack` con `datasets: "keep"`) va riscritto: oggi sembra un fallimento.
 
 ## 16. Variabili nel compose: `${VAR:?messaggio}` e altre forme non sostituite nell'interfaccia
+
+> **Stato**: fatto. Interpolazione propria con le regole di compose (`common/compose-interpolation.ts`, al posto di `@inventage/envsubst`): tutte le forme della tabella, annidate, anche nelle liste di oggetti; usa il Global .env (evento `getGlobalENV`, anche dagli agent) e poi il `.env` dello stack. Il riquadro del servizio avvisa per le variabili obbligatorie mancanti (in rosso, con il messaggio scritto nel compose), quelle non impostate e la sintassi sbagliata. Confrontata con `docker compose config` 5.8.1 su tutte le forme. Il nome dell'immagine è giusto anche con un registry con la porta (`registry:5000/app`). Scelta l'interpolazione propria e non `docker compose config` nell'interfaccia perché risponde mentre si scrive e non richiede di salvare; `env_file:` non serve, compose non lo usa per sostituire le variabili.
 
 Con `image: ${IMMAGINE:?immagine obbligatoria}` il riquadro del servizio (finestra centrale "Container") mostra il testo così com'è, `${IMMAGINE:?immagine obbligatoria}`, invece del valore preso da `.env`. `docker compose` invece lo sostituisce correttamente.
 
@@ -328,6 +341,8 @@ Quasi tutte le funzioni sui volumi aggiunte nel fork ragionano solo sui **bind m
 - Collegato ai punti 4 (file dello stack), 11 (home), 14–15 (eliminazione di stack dataset) e 16 (variabili nei percorsi dei volumi).
 
 ## 19. Cartelle della barra laterale: copia della cartella di ogni stack anche nel database
+
+> **Stato**: fatto. Impostazione `stackFolderMap` (`backend/stack-folder-map.ts`), riempita e aggiornata da sola dai compose; `Stack.folder` usa il compose e, se manca, la copia. Badge "Allinea" nella barra laterale e avviso nella pagina dello stack ("Riscrivi nel compose", "Togli dalla cartella", "Riscrivi in tutti"), che compare anche subito dopo un salvataggio che ha perso la cartella: niente finestra in più, chi vuole decidere dopo lo ignora. Spostamenti, rinomine ed eliminazioni aggiornano entrambi. Se al salvataggio spariscono altre voci di `x-dockge` (es. `urls`) compare un avviso. API: `folderSource`, `folderMismatch`, `align_stack_folder`, `warnings` in `update_stack_files`.
 
 Oggi la cartella di uno stack nella barra laterale è salvata solo nel suo compose (`x-dockge.folder`, letta da `Stack.folder` in `backend/stack.ts`). Nel database ci sono solo l'elenco delle cartelle (`stackFolders`, anche vuote) e l'ordine (`stackFolderOrder`), in `backend/stack-folders.ts`. Se si riscrive il compose per intero (incollando una versione nuova, da un altro progetto, da un assistente…) e si perde `x-dockge`, lo stack torna senza avviso al primo livello: è già successo più volte.
 

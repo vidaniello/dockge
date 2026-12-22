@@ -11,9 +11,13 @@
         <div class="title">
             <span>{{ stackName }}</span>
         </div>
+        <span v-if="stack.folderMismatch" class="ms-auto ps-2">
+            <span class="badge bg-warning text-dark" :title="$t('folderMismatch', [ stack.folder ])">{{ $t("alignFolder") }}</span>
+        </span>
         <span
             v-if="stack.imageUpdates && stack.imageUpdates.updates > 0"
-            class="ms-auto update-icon"
+            class="update-icon"
+            :class="stack.folderMismatch ? 'ms-2' : 'ms-auto'"
             :title="$t('imageUpdatesAvailable', [ stack.imageUpdates.updates ])"
         >
             <font-awesome-icon icon="arrow-alt-circle-up" />

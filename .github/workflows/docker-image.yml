@@ -75,6 +75,11 @@ jobs:
             type=ref,event=branch,enable=${{ github.ref != 'refs/heads/master' }}
             type=sha
 
+      # Shown in Settings > About and used to look for newer images (backend/build-info.ts)
+      - name: Build date
+        id: date
+        run: echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
@@ -86,5 +91,10 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            DOCKGE_BUILD_NUMBER=${{ github.run_number }}
+            DOCKGE_BUILD_COMMIT=${{ github.sha }}
+            DOCKGE_BUILD_DATE=${{ steps.date.outputs.date }}
+            DOCKGE_BUILD_REPOSITORY=${{ github.repository }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

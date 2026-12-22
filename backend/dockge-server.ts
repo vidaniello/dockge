@@ -31,6 +31,8 @@ import { Cron } from "croner";
 import { imageUpdateChecker } from "./image-update-checker";
 import { createApiRouter } from "./api/api-router";
 import { getSidebarOrder, getStoredFolders } from "./stack-folders";
+import { buildInfo } from "./build-info";
+import { loadFolderMap } from "./stack-folder-map";
 import { dockerApiGet } from "./docker-api";
 import gracefulShutdown from "http-graceful-shutdown";
 import User from "./models/user";
@@ -454,6 +456,8 @@ export class DockgeServer {
             process.exit(1);
         }
 
+        await loadFolderMap();
+
         // First time setup if needed
         let jwtSecretBean = await R.findOne("setting", " `key` = ? ", [
             "jwtSecret",
@@ -523,18 +527,21 @@ export class DockgeServer {
      */
     async sendInfo(socket : Socket, hideVersion = false) {
         let versionProperty;
-        let latestVersionProperty;
+        let build;
+        let newBuild;
         let isContainer;
 
         if (!hideVersion) {
             versionProperty = packageJSON.version;
-            latestVersionProperty = checkVersion.latestVersion;
+            build = buildInfo;
+            newBuild = checkVersion.newBuild;
             isContainer = (process.env.DOCKGE_IS_CONTAINER === "1");
         }
 
         socket.emit("info", {
             version: versionProperty,
-            latestVersion: latestVersionProperty,
+            build,
+            newBuild,
             isContainer,
             primaryHostname: await Settings.get("primaryHostname"),
             //serverTimezone: await this.getTimezone(),

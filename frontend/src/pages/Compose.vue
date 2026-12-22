@@ -60,6 +60,10 @@
                             <font-awesome-icon icon="folder" class="me-1" />
                             {{ $t("moveToFolder") }}
                         </BDropdownItem>
+                        <BDropdownItem v-if="!isEditMode && consoleEnabled" @click="$router.push(`/console/stack/${stack.name}` + (endpoint ? `/${endpoint}` : ''))">
+                            <font-awesome-icon icon="terminal" class="me-1" />
+                            {{ $t("stackConsole") }}
+                        </BDropdownItem>
                         <BDropdownItem v-if="!isEditMode" @click="openRenameDialog">
                             <font-awesome-icon icon="pen" class="me-1" />
                             {{ $t("renameStack") }}
@@ -72,6 +76,14 @@
                     <font-awesome-icon icon="trash" class="me-1" />
                     {{ $t("deleteStack") }}
                 </button>
+            </div>
+
+            <!-- The compose file has lost x-dockge.folder -->
+            <div v-if="globalStack && globalStack.folderMismatch && !isEditMode && !isAdd" class="alert alert-warning mb-3">
+                <div class="mb-2">{{ $t("folderMismatch", [ globalStack.folder ]) }}</div>
+                <button class="btn btn-sm btn-primary me-2" :disabled="processing" @click="alignFolder(stack.name, 'compose')">{{ $t("folderWriteAgain") }}</button>
+                <button class="btn btn-sm btn-normal me-2" :disabled="processing" @click="alignFolder(stack.name, 'remove')">{{ $t("folderLeave") }}</button>
+                <button v-if="folderMismatchCount > 1" class="btn btn-sm btn-normal" :disabled="processing" @click="alignFolder(null, 'compose')">{{ $t("folderWriteAgainAll", [ folderMismatchCount ]) }}</button>
             </div>
 
             <!-- URLs -->
@@ -168,6 +180,7 @@
                             :serviceStatus="serviceStatusList[name]"
                             :dockerStats="dockerStats"
                             :updateInfo="imageUpdates?.services?.[name] ?? null"
+                            :interpolationProblems="interpolationProblems.filter((problem) => problem.path[0] === 'services' && problem.path[1] === name)"
                             @start-service="startService"
                             @stop-service="stopService"
                             @restart-service="restartService"
@@ -293,6 +306,7 @@
                             <div v-if="isEditMode && yamlError" class="mt-2 yaml-error">
                                 {{ yamlError }}
                             </div>
+                            <InterpolationProblems :problems="otherInterpolationProblems" />
                         </template>
                     </ExpandableBox>
 
@@ -480,7 +494,7 @@ import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import {
     COMBINED_TERMINAL_COLS,
     COMBINED_TERMINAL_ROWS,
-    copyYAMLComments, envsubstYAML,
+    copyYAMLComments,
     getCombinedTerminalName,
     getComposeTerminalName,
     getServiceLogTerminalName,
@@ -495,7 +509,8 @@ import MissingVolumesDialog from "../components/MissingVolumesDialog.vue";
 import StackSnapshots from "../components/StackSnapshots.vue";
 import StackStorage from "../components/StackStorage.vue";
 import StackFiles from "../components/StackFiles.vue";
-import dotenv from "dotenv";
+import InterpolationProblems from "../components/InterpolationProblems.vue";
+import { interpolateConfig, readVariables } from "../../../common/compose-interpolation";
 import { ref } from "vue";
 import { useToast } from "vue-toastification";
 const toast = useToast();
@@ -550,6 +565,7 @@ export default {
         StackSnapshots,
         StackStorage,
         StackFiles,
+        InterpolationProblems,
         FontAwesomeIcon,
         CodeMirror,
         BModal,
@@ -605,6 +621,10 @@ export default {
         return {
             jsonConfig: {},
             envsubstJSONConfig: {},
+            // Variables of compose.yaml without a value (see common/compose-interpolation.ts)
+            interpolationProblems: [],
+            globalENV: "",
+            consoleEnabled: false,
             yamlError: "",
             processing: true,
             showProgressTerminal: false,
@@ -659,6 +679,11 @@ export default {
 
         extensionsEnv() {
             return [ this.editorTheme, this.envLanguage, this.lineNumbersExtension, this.focusEffect ];
+        },
+
+        /** Problems outside the services: the others are shown in the box of their service */
+        otherInterpolationProblems() {
+            return this.interpolationProblems.filter((problem) => problem.path[0] !== "services");
         },
 
         /**
@@ -754,6 +779,12 @@ export default {
          */
         globalStack() {
             return this.$root.completeStackList[this.stack.name + "_" + this.endpoint];
+        },
+
+        /** How many stacks of this endpoint have a compose file that has lost the folder */
+        folderMismatchCount() {
+            return Object.values(this.$root.completeStackList)
+                .filter((stack) => (stack.endpoint || "") === (this.endpoint || "") && stack.folderMismatch).length;
         },
 
         status() {
@@ -856,6 +887,7 @@ export default {
 
         endpoint() {
             this.loadStorageStatus();
+            this.loadGlobalENV();
         },
 
         "stack.composeENV": {
@@ -939,6 +971,10 @@ export default {
         this.requestServiceStatus();
         this.requestDockerStats();
         this.loadStorageStatus();
+        this.loadGlobalENV();
+        this.$root.emitAgent(this.endpoint, "checkMainTerminal", (res) => {
+            this.consoleEnabled = res.ok;
+        });
     },
     unmounted() {
         clearTimeout(stackStorageTimeout);
@@ -1201,6 +1237,18 @@ export default {
             this.$refs.progressTerminal?.bind(this.endpoint, this.terminalName);
         },
 
+        /** The Global .env of the endpoint, to replace the variables of compose.yaml */
+        loadGlobalENV() {
+            this.$root.emitAgent(this.endpoint, "getGlobalENV", (res) => {
+                if (res.ok && res.globalENV !== this.globalENV) {
+                    this.globalENV = res.globalENV;
+                    if (this.stack.composeYAML) {
+                        this.yamlCodeChange();
+                    }
+                }
+            });
+        },
+
         loadStack() {
             this.processing = true;
             this.$root.emitAgent(this.endpoint, "getStack", this.stack.name, (res) => {
@@ -1251,6 +1299,7 @@ export default {
             this.emitWithVolumes("deployStack", [ this.stack.name, this.stack.composeYAML, this.stack.composeENV, this.isAdd ], options, (res) => {
                 this.processing = false;
                 this.$root.toastRes(res);
+                this.warnLostKeys(res);
 
                 if (res.ok) {
                     this.isEditMode = false;
@@ -1270,6 +1319,7 @@ export default {
             this.$root.emitAgent(this.stack.endpoint, "saveStack", this.stack.name, this.stack.composeYAML, this.stack.composeENV, this.isAdd, options, (res) => {
                 this.processing = false;
                 this.$root.toastRes(res);
+                this.warnLostKeys(res);
 
                 if (res.ok) {
                     this.isEditMode = false;
@@ -1365,6 +1415,34 @@ export default {
                     this.loadStack();
                 }
             });
+        },
+
+        /**
+         * The compose file has lost the folder: write it again or leave the folder
+         * @param {string|null} name Stack name, null for all the stacks of this endpoint
+         * @param {string} action compose / remove
+         * @returns {void}
+         */
+        alignFolder(name, action) {
+            this.processing = true;
+            this.$root.emitAgent(this.endpoint, "alignStackFolder", name, action, (res) => {
+                this.processing = false;
+                this.$root.toastRes(res);
+                if (!this.isEditMode) {
+                    this.loadStack();
+                }
+            });
+        },
+
+        /**
+         * Tell if the saved compose file does not have some entries of x-dockge any more
+         * @param {object} res Response of saveStack / deployStack
+         * @returns {void}
+         */
+        warnLostKeys(res) {
+            if (res.lostKeys?.length > 0) {
+                toast.warning(this.$t("dockgeKeysLost", [ res.lostKeys.map((key) => "x-dockge." + key).join(", ") ]));
+            }
         },
 
         openRenameDialog() {
@@ -1477,9 +1555,10 @@ export default {
                 this.jsonConfigFromYAML = true;
                 this.jsonConfig = config;
 
-                let env = dotenv.parse(this.stack.composeENV);
-                let envYAML = envsubstYAML(this.stack.composeYAML, env);
-                this.envsubstJSONConfig = this.yamlToJSON(envYAML).config;
+                // Same files as docker compose: the Global .env, then the .env of the stack
+                const interpolated = interpolateConfig(config, readVariables(this.globalENV, this.stack.composeENV));
+                this.envsubstJSONConfig = interpolated.config;
+                this.interpolationProblems = interpolated.problems;
 
                 clearTimeout(yamlErrorTimeout);
                 this.yamlError = "";

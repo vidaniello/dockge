@@ -26,6 +26,9 @@ export class Terminal {
     protected file : string;
     protected args : string | string[];
     protected cwd : string;
+    /** Value of TERM for the program */
+    protected termType : string;
+    protected env? : NodeJS.ProcessEnv;
     protected callback? : (exitCode : number) => void;
 
     protected _rows : number = TERMINAL_ROWS;
@@ -47,6 +50,7 @@ export class Terminal {
         this.file = file;
         this.args = args;
         this.cwd = cwd;
+        this.termType = name;
 
         Terminal.terminalMap.set(this.name, this);
     }
@@ -117,7 +121,8 @@ export class Terminal {
 
         try {
             this._ptyProcess = pty.spawn(this.file, this.args, {
-                name: this.name,
+                name: this.termType,
+                env: this.env,
                 cwd: this.cwd,
                 cols: this.cols,
                 rows: this.rows,
@@ -298,6 +303,32 @@ export class Terminal {
  * Mainly used for container exec
  */
 export class InteractiveTerminal extends Terminal {
+    constructor(server : DockgeServer, name : string, file : string, args : string | string[], cwd : string) {
+        super(server, name, file, args, cwd);
+        // vim, nano, htop... need the capabilities of the terminal of the browser (xterm.js)
+        this.termType = "xterm-256color";
+        // The echo of each key is an item of the buffer
+        this.bufferLimit = 2000;
+    }
+
+    /**
+     * End the session: interrupt the running program and leave the shell. Only then stop the process: killing
+     * "docker compose exec" at once would leave the shell running in the container.
+     */
+    async end() {
+        for (const input of [ "\x03", "\x04" ]) {
+            this.write(input);
+            await new Promise((resolve) => setTimeout(resolve, 300));
+        }
+        if (Terminal.getTerminal(this.name) === this) {
+            this.write("exit\r");
+            await new Promise((resolve) => setTimeout(resolve, 700));
+        }
+        if (Terminal.getTerminal(this.name) === this) {
+            this.kill();
+        }
+    }
+
     public write(input : string) {
         this.ptyProcess?.write(input);
     }
@@ -309,10 +340,35 @@ export class InteractiveTerminal extends Terminal {
 }
 
 /**
- * User interactive terminal that use bash or powershell with limited commands such as docker, ls, cd, dir
+ * Shell inside the container of a service (docker compose exec)
+ */
+export class ContainerTerminal extends InteractiveTerminal {
+    constructor(
+        server : DockgeServer, name : string, args : string[], cwd : string,
+        readonly session : { endpoint : string, stackName : string, serviceName : string, index : number, user : string }
+    ) {
+        super(server, name, "docker", args, cwd);
+    }
+
+    /**
+     * Open sessions of a service
+     */
+    static list(endpoint : string, stackName : string, serviceName : string) : { index : number, user : string }[] {
+        return [ ...Terminal.terminalMap.values() ]
+            .filter((terminal) : terminal is ContainerTerminal => terminal instanceof ContainerTerminal)
+            .map((terminal) => terminal.session)
+            .filter((session) => session.endpoint === endpoint && session.stackName === stackName && session.serviceName === serviceName)
+            .map(({ index, user }) => ({ index,
+                user }))
+            .sort((a, b) => a.index - b.index);
+    }
+}
+
+/**
+ * Console: shell in the container of Dockge, in the stacks folder or in the folder of a stack
  */
 export class MainTerminal extends InteractiveTerminal {
-    constructor(server : DockgeServer, name : string) {
+    constructor(server : DockgeServer, name : string, cwd : string = server.stacksDir) {
         let shell;
 
         // Throw an error if console is not enabled
@@ -329,10 +385,11 @@ export class MainTerminal extends InteractiveTerminal {
         } else {
             shell = "bash";
         }
-        super(server, name, shell, [], server.stacksDir);
-    }
-
-    public write(input : string) {
-        super.write(input);
+        super(server, name, shell, [], cwd);
+        // Without a UTF-8 locale the editors do not show accented letters
+        this.env = {
+            ...process.env,
+            LANG: process.env.LANG || "C.UTF-8",
+        };
     }
 }

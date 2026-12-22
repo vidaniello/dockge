@@ -1,0 +1,128 @@
+# docker compose is pinned in docker/Dockerfile, because the newer versions do not read the networks of TrueNAS SCALE
+# (see extra/test-compose-ipv6-gateway.ts).
+#
+# - Every week: test the latest release of docker compose. If it works, open an issue with the lines to change in the
+#   Dockerfile. If the issues of the repository are disabled, the run fails instead, so GitHub sends an email.
+# - When the Dockerfile changes: test the pinned version.
+#
+# Scheduled workflows are off in a fork until they are enabled once from the Actions tab.
+
+name: docker compose version
+
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to test, e.g. 5.8.1 (empty: the latest release)"
+        required: false
+        type: string
+  push:
+    branches: [master]
+    paths:
+      - docker/Dockerfile
+      - extra/test-compose-ipv6-gateway.ts
+      - .github/workflows/compose-version.yml
+  pull_request:
+    branches: [master]
+    paths:
+      - docker/Dockerfile
+      - extra/test-compose-ipv6-gateway.ts
+      - .github/workflows/compose-version.yml
+
+permissions: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-fund --no-audit
+
+      - name: Choose the version
+        id: version
+        env:
+          INPUT: ${{ inputs.version }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          pinned=$(grep -oP 'compose/releases/download/v\K[0-9.]+(?=/)' docker/Dockerfile)
+          case "$EVENT" in
+            push|pull_request) version=$pinned ;;
+            *) version=${INPUT:-$(gh api repos/docker/compose/releases/latest --jq '.tag_name')} ;;
+          esac
+          version=${version#v}
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Unexpected version: $version"; exit 1; }
+          echo "In the Dockerfile: $pinned, to test: $version"
+          echo "pinned=$pinned" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Download
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          url="https://github.com/docker/compose/releases/download/v$VERSION"
+          mkdir "$RUNNER_TEMP/compose"
+          cd "$RUNNER_TEMP/compose"
+          curl -fsSLO --retry 3 "$url/docker-compose-linux-x86_64"
+          curl -fsSLO --retry 3 "$url/checksums.txt"
+          sha256sum -c --ignore-missing --strict checksums.txt
+          chmod +x docker-compose-linux-x86_64
+
+      - name: Test
+        id: test
+        run: |
+          code=0
+          npx tsx extra/test-compose-ipv6-gateway.ts "$RUNNER_TEMP/compose/docker-compose-linux-x86_64" | tee "$RUNNER_TEMP/result.txt" || code=$?
+          { echo '```'; cat "$RUNNER_TEMP/result.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+        shell: bash
+
+      - name: Result
+        env:
+          CODE: ${{ steps.test.outputs.code }}
+          PINNED: ${{ steps.version.outputs.pinned }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ "$CODE" != 0 ] && [ "$CODE" != 1 ]; then
+            echo "::error::The test of docker compose $VERSION did not work, see its output"
+            exit 1
+          fi
+          if [ "$VERSION" = "$PINNED" ]; then
+            [ "$CODE" = 0 ] || { echo "::error::docker compose $PINNED of the Dockerfile does not read the networks of TrueNAS"; exit 1; }
+            exit 0
+          fi
+          if [ "$CODE" = 1 ]; then
+            echo "docker compose $VERSION is not compatible: keep $PINNED"
+            exit 0
+          fi
+
+          title="docker compose $VERSION works on TrueNAS"
+          sums=$(grep -E ' \*?docker-compose-linux-(x86_64|aarch64|armv7)$' "$RUNNER_TEMP/compose/checksums.txt")
+          body=$(printf 'docker compose %s reads the IPv6 gateways of TrueNAS SCALE. The image uses %s: change the version and the three SHA-256 in `docker/Dockerfile`.\n\n```\n%s\n```\n' "$VERSION" "$PINNED" "$sums")
+          echo "$body" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .has_issues)" = true ]; then
+            if [ -z "$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --limit 200 --json title --jq '.[].title' | grep -Fx "$title")" ]; then
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+            fi
+          else
+            echo "::error title=$title::The image uses $PINNED: update docker/Dockerfile (checksums in the summary of this run)"
+            exit 1
+          fi

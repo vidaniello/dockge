@@ -62,6 +62,10 @@ const routes = [
                         component: Console,
                     },
                     {
+                        path: "/console/stack/:stackName/:endpoint?",
+                        component: Console,
+                    },
+                    {
                         path: "/console/:endpoint",
                         component: Console,
                     },

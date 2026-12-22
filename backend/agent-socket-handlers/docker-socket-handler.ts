@@ -1,6 +1,8 @@
 import { AgentSocketHandler } from "../agent-socket-handler";
 import { DockgeServer } from "../dockge-server";
-import { callbackError, callbackResult, checkLogin, DockgeSocket, ValidationError } from "../util-server";
+import { callbackError, callbackResult, checkLogin, DockgeSocket, fileExists, ValidationError } from "../util-server";
+import { promises as fsAsync } from "fs";
+import path from "path";
 import { Stack } from "../stack";
 import { AgentSocket } from "../../common/agent-socket";
 import { LooseObject } from "../../common/util-common";
@@ -8,7 +10,7 @@ import { listDirectory } from "../file-browser";
 import { getHostIPs } from "../host-ips";
 import { FileService } from "../files";
 import {
-    addFolders, deleteFolder, deleteFolderOrder, removeFromOrder, renameFolderInOrder, renameStackInOrder,
+    addFolders, alignFolders, deleteFolder, deleteFolderOrder, removeFromOrder, renameFolderInOrder, renameStackInOrder,
     renameStoredFolders, setChildrenOrder, validateFolder
 } from "../stack-folders";
 import { imageUpdateChecker } from "../image-update-checker";
@@ -38,7 +40,7 @@ export class DockerSocketHandler extends AgentSocketHandler {
             let saved = false;
             try {
                 checkLogin(socket);
-                const stack = await this.saveStack(server, name, composeYAML, composeENV, isAdd, options);
+                const { stack, lostKeys } = await this.saveStack(server, name, composeYAML, composeENV, isAdd, options);
                 saved = true;
                 await stack.deploy(socket, {
                     missingVolumes: options.missingVolumes,
@@ -50,6 +52,7 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     ok: true,
                     msg: "Deployed",
                     msgi18n: true,
+                    lostKeys,
                 }, callback);
                 stack.joinCombinedTerminal(socket);
             } catch (e) {
@@ -69,11 +72,12 @@ export class DockerSocketHandler extends AgentSocketHandler {
             const { options, callback } = optionsAndCallback(rest);
             try {
                 checkLogin(socket);
-                await this.saveStack(server, name, composeYAML, composeENV, isAdd, options);
+                const { lostKeys } = await this.saveStack(server, name, composeYAML, composeENV, isAdd, options);
                 callbackResult({
                     ok: true,
                     msg: "Saved",
                     msgi18n: true,
+                    lostKeys,
                 }, callback);
                 server.sendStackList();
             } catch (e) {
@@ -114,6 +118,20 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     datasetsKept,
                 }, callback);
 
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        // Global .env of this endpoint: the stack page needs it to replace the variables of compose.yaml
+        agentSocket.on("getGlobalENV", async (callback) => {
+            try {
+                checkLogin(socket);
+                const file = path.join(server.stacksDir, "global.env");
+                callbackResult({
+                    ok: true,
+                    globalENV: await fileExists(file) ? await fsAsync.readFile(file, "utf-8") : "",
+                }, callback);
             } catch (e) {
                 callbackError(e, callback);
             }
@@ -735,6 +753,26 @@ export class DockerSocketHandler extends AgentSocketHandler {
             }
         });
 
+        // The compose file has lost the folder of the stack (null: of all the stacks): write it again or leave the folder
+        agentSocket.on("alignStackFolder", async (stackName : unknown, action : unknown, callback) => {
+            try {
+                checkLogin(socket);
+                const stacks = stackName === null ? [ ...(await Stack.getStackList(server)).values() ] : [ await Stack.getStack(server, String(stackName)) ];
+                try {
+                    await alignFolders(stacks, action);
+                } finally {
+                    server.sendStackList();
+                }
+                callbackResult({
+                    ok: true,
+                    msg: "Saved",
+                    msgi18n: true,
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
         // Rename / move a virtual folder: updates every stack inside it (and in its sub folders)
         agentSocket.on("renameStackFolder", async (oldFolder : unknown, newFolder : unknown, callback) => {
             try {
@@ -1057,7 +1095,7 @@ export class DockerSocketHandler extends AgentSocketHandler {
         });
     }
 
-    async saveStack(server : DockgeServer, name : unknown, composeYAML : unknown, composeENV : unknown, isAdd : unknown, options : LooseObject = {}) : Promise<Stack> {
+    async saveStack(server : DockgeServer, name : unknown, composeYAML : unknown, composeENV : unknown, isAdd : unknown, options : LooseObject = {}) : Promise<{ stack : Stack, lostKeys : string[] }> {
         // Check types
         if (typeof(name) !== "string") {
             throw new ValidationError("Name must be a string");
@@ -1073,10 +1111,13 @@ export class DockerSocketHandler extends AgentSocketHandler {
         }
 
         const stack = new Stack(server, name, composeYAML, composeENV, false);
-        await stack.save(isAdd, {
+        const { lostKeys } = await stack.save(isAdd, {
             dataset: typeof(options.dataset) === "boolean" ? options.dataset : undefined,
         });
-        return stack;
+        return {
+            stack,
+            lostKeys,
+        };
     }
 
 }

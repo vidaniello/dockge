@@ -16,7 +16,7 @@
                 <span class="fs-4 title">Dockge</span>
             </router-link>
 
-            <a v-if="hasNewVersion" target="_blank" href="https://github.com/louislam/dockge/releases" class="btn btn-warning me-3">
+            <a v-if="newBuildURL" target="_blank" rel="noopener" :href="newBuildURL" class="btn btn-warning me-3" :title="$t('newBuildHelp', [ $root.info.newBuild.number ])">
                 <font-awesome-icon icon="arrow-alt-circle-up" /> {{ $t("newUpdate") }}
             </a>
 
@@ -100,7 +100,6 @@
 
 <script>
 import Login from "../components/Login.vue";
-import { compareVersions } from "compare-versions";
 import { ALL_ENDPOINTS } from "../../../common/util-common";
 
 export default {
@@ -125,12 +124,13 @@ export default {
             return classes;
         },
 
-        hasNewVersion() {
-            if (this.$root.info.latestVersion && this.$root.info.version) {
-                return compareVersions(this.$root.info.latestVersion, this.$root.info.version) >= 1;
-            } else {
-                return false;
-            }
+        /**
+         * Changes between the running image and the last one, "" when it is up to date
+         * @returns {string} Page on GitHub
+         */
+        newBuildURL() {
+            const { build, newBuild } = this.$root.info;
+            return build && newBuild ? `https://github.com/${build.repository}/compare/${build.commit}...${newBuild.commit}` : "";
         },
 
     },

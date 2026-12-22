@@ -30,6 +30,8 @@ export default defineComponent({
             allowLoginDialog: false,
             username: null,
             composeTemplate: "",
+            // Last terminal whose process has ended, see Terminal.vue
+            exitedTerminal: {},
 
             stackList: {},
 
@@ -150,6 +152,13 @@ export default defineComponent({
 
         remember() {
             localStorage.remember = (this.remember) ? "1" : "0";
+        },
+
+        // Same version, but another image: the frontend changed too
+        "info.build.commit"(to, from) {
+            if (from && from !== to) {
+                window.location.reload();
+            }
         },
 
         // Reload the SPA if the server version is changed.
@@ -285,6 +294,13 @@ export default defineComponent({
                     return;
                 }
                 terminal.write(data);
+            });
+
+            agentSocket.on("terminalExit", (terminalName, exitCode) => {
+                this.exitedTerminal = {
+                    name: terminalName,
+                    exitCode,
+                };
             });
 
             agentSocket.on("stackList", (res) => {
