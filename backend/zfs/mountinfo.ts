@@ -162,3 +162,11 @@ export function getSpace(target : string) : { available : number, total : number
 export function mountsInside(entries : MountEntry[], target : string) : MountEntry[] {
     return entries.filter((entry) => isInside(entry.mountPoint, target));
 }
+
+/**
+ * Names of the ZFS datasets mounted at a path or below it. Each one is listed once: in the container of Dockge the same
+ * dataset can be mounted twice at the same path (bind of the stacks folder and bind of /mnt for the path picker).
+ */
+export function zfsDatasetsInside(entries : MountEntry[], target : string) : string[] {
+    return [ ...new Set(mountsInside(entries, target).filter((entry) => entry.fsType === "zfs").map((entry) => entry.source)) ];
+}

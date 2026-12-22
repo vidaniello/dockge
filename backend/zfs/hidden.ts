@@ -86,8 +86,11 @@ function datasetMounts(stacksDir : string) {
         const name = path.relative(stacksDir, mountpoint).split(path.sep)[0];
         return /^[a-z0-9_-]+$/.test(name) && [ "compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml" ].some((file) => fs.existsSync(path.join(stacksDir, name, file)));
     };
-    return readMountInfo()
+    // One per mount point: the same dataset can be mounted twice there (see zfsDatasetsInside)
+    const byMountPoint = new Map(readMountInfo()
         .filter((entry) => entry.fsType === "zfs" && entry.root === "/" && isInside(entry.mountPoint, stacksDir) && managed(entry.mountPoint))
+        .map((entry) => [ entry.mountPoint, entry ]));
+    return [ ...byMountPoint.values() ]
         .map((entry) => ({
             mountpoint: entry.mountPoint,
             dataset: entry.source,

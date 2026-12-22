@@ -457,7 +457,7 @@ export const operations : Operation[] = [
         method: "delete",
         path: "/stacks/:name",
         summary: "Stop and remove the containers of a stack and DELETE its folder (compose.yaml, .env and any data stored inside it)",
-        description: "Named volumes are not removed. Requires confirm=true. A stack that is a ZFS dataset: with datasets=keep (default) the containers are removed and the data is kept; datasets=destroy destroys the stack dataset with all its volume datasets and snapshots (requires the setting \"destructive operations through the API\" and confirmName equal to the stack name).",
+        description: "Named volumes are not removed. Requires confirm=true. A stack that is a ZFS dataset: with datasets=keep (default) only the containers are removed, like down_stack, and the stack and its data stay (deleted: false in the answer); datasets=destroy destroys the stack dataset with all its volume datasets and snapshots (requires the setting \"destructive operations through the API\" and confirmName equal to the stack name).",
         tag: "Stacks",
         permission: "write",
         destructive: true,
@@ -488,11 +488,28 @@ export const operations : Operation[] = [
                 await checkDestructive(args.confirmName, args.name);
             }
             const stack = await getManagedStack(server, args.name);
-            const result = await runWithOutput(stack, () => stack.delete(undefined, {
-                destroyDatasets,
-            }));
+            let datasetsKept : string[] = [];
+            const result = await runWithOutput(stack, async () => {
+                ({ datasetsKept } = await stack.delete(undefined, {
+                    destroyDatasets,
+                }));
+            });
             server.sendStackList();
-            return result;
+            if (!result.ok) {
+                return result;
+            }
+            if (datasetsKept.length > 0) {
+                return {
+                    ...result,
+                    deleted: false,
+                    datasetsKept,
+                    message: "Only the containers were removed: the stack, its files and its ZFS datasets were kept, as requested with datasets=keep (default). Use datasets=destroy to delete them too.",
+                };
+            }
+            return {
+                ...result,
+                deleted: true,
+            };
         },
     },
     stackAction("deploy_stack", "deploy", "docker compose up -d --remove-orphans (create or update the containers)", (stack, args) => stack.deploy(undefined, {

@@ -177,7 +177,7 @@ async function checkSpace(plan : ConversionPlan) {
 function checkNoMountsInside(target : string, display : string) {
     const inside = mountsInside(readMountInfo(), target);
     if (inside.length > 0) {
-        throw new ValidationError(`${display} contains mounted datasets (${inside.map((entry) => entry.source).join(", ")}): convert those parts separately`);
+        throw new ValidationError(`${display} contains mounted datasets (${[ ...new Set(inside.map((entry) => entry.source)) ].join(", ")}): convert those parts separately`);
     }
 }
 

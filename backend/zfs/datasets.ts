@@ -4,7 +4,7 @@ import path from "path";
 import { DockgeServer } from "../dockge-server";
 import { ValidationError } from "../util-server";
 import { log } from "../log";
-import { mountAt, mountsInside, readMountInfo } from "./mountinfo";
+import { mountAt, readMountInfo, zfsDatasetsInside } from "./mountinfo";
 import { getZfsSettings } from "./settings";
 import { DatasetProperties, getProvider, ZfsProvider } from "./provider";
 import { normalizeVolumePath, recipeToCreateOptions, VolumeRecipe } from "./recipe";
@@ -79,7 +79,7 @@ export function isDatasetMount(target : string) : string | null {
  * ZFS datasets mounted at or under a folder (rm -rf would go into them, rename would fail)
  */
 export function datasetsInside(target : string) : string[] {
-    return mountsInside(readMountInfo(), target).filter((entry) => entry.fsType === "zfs").map((entry) => entry.source);
+    return zfsDatasetsInside(readMountInfo(), target);
 }
 
 /**

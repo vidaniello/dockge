@@ -9,7 +9,7 @@
                         :extensions="extensionsEnv"
                         minimal
                         wrap="true"
-                        dark="true"
+                        :dark="$root.isDark"
                         tab="true"
                         :hasFocus="editorFocus"
                         @change="onChange"
@@ -32,7 +32,7 @@
 <script>
 import CodeMirror from "vue-codemirror6";
 import { python } from "@codemirror/lang-python"; // good enough for .env key=value highlighting
-import { dracula as editorTheme } from "thememirror";
+import { dracula as editorThemeDark, tomorrow as editorThemeLight } from "thememirror";
 import { lineNumbers, EditorView } from "@codemirror/view";
 import { ref } from "vue";
 
@@ -50,18 +50,20 @@ export default {
             return null;
         };
 
-        const extensionsEnv = [
-            editorTheme,
+        const baseExtensions = [
             python(),
             lineNumbers(),
             EditorView.focusChangeEffect.of(focusEffectHandler),
         ];
 
         return { editorFocus,
-            extensionsEnv };
+            baseExtensions };
     },
 
     computed: {
+        extensionsEnv() {
+            return [ this.$root.isDark ? editorThemeDark : editorThemeLight, ...this.baseExtensions ];
+        },
         settings() {
             return this.$parent.$parent.$parent.settings;
         },
@@ -87,12 +89,19 @@ export default {
 </script>
 
 <style scoped lang="scss">
+@import "../../styles/vars.scss";
+
 .editor-box {
     font-family: 'JetBrains Mono', monospace;
     font-size: 14px;
 
+    // Same look as the editors of the stack page
     &.edit-mode {
-        background-color: #2c2f38 !important;
+        box-shadow: inset 0 0 0 1px rgba($primary, 0.45);
+
+        .dark & {
+            background-color: #2c2f38 !important;
+        }
     }
 }
 </style>

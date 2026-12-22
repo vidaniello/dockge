@@ -141,8 +141,7 @@ export default {
 
 <style lang="scss" scoped>
 .other-stacks {
-    border-radius: 10px;
-    word-break: break-all;
+    overflow-wrap: anywhere;
 }
 
 .volume-row {

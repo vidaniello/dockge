@@ -105,8 +105,6 @@ export default {
 @import "../styles/vars.scss";
 
 .list-group {
-    background-color: $dark-bg2;
-
     li {
         display: flex;
         align-items: center;
@@ -114,13 +112,16 @@ export default {
 
         .domain-input {
             flex-grow: 1;
-            background-color: $dark-bg2;
+            min-width: 0;
+            // Same background and color as .list-group-item, in both themes
+            background-color: transparent;
             border: none;
-            color: $dark-font-color;
+            color: inherit;
             outline: none;
 
-            &::placeholder {
-                color: #1d2634;
+            // The list of a select is drawn by the browser
+            .dark & option {
+                background-color: $dark-bg2;
             }
         }
     }
