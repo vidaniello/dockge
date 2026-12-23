@@ -192,7 +192,7 @@ export default {
                     label: this.$t("summaryFreeSpace"),
                     value: size(zfs.available) || "—",
                     detail: [
-                        zfs.total ? this.$t("summaryOf", [ size(zfs.total) ]) : "",
+                        size(zfs.used) ? this.$t("summaryUsed", [ size(zfs.used) ]) : "",
                         zfs.datasets !== null ? this.$t("summaryDatasets", [ zfs.datasets ]) : "",
                         zfs.snapshots !== null ? this.$t("summarySnapshots", [ zfs.snapshots ]) : "",
                     ].filter(Boolean).join(" · "),
