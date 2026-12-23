@@ -12,6 +12,7 @@ import { LooseObject } from "../../common/util-common";
 import { listDirectory } from "../file-browser";
 import { getHostIPs } from "../host-ips";
 import { FileService } from "../files";
+import { cancelArchive, readArchive } from "../archive-download";
 import {
     addFolders, alignFolders, deleteFolder, deleteFolderOrder, removeFromOrder, renameFolderInOrder, renameStackInOrder,
     renameStoredFolders, setChildrenOrder, validateFolder
@@ -747,6 +748,35 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 throw new ValidationError("Invalid chunk");
             }
             return files.uploadChunk(filePath, uploadId, Number(offset) || 0, Buffer.from(base64, "base64"), last === true, overwrite === true);
+        });
+
+        // Download of a folder: fsArchive starts it, then the parts are asked one at a time
+        fileHandler("fsArchive", (files, dirPath) => files.archive(dirPath));
+        agentSocket.on("fsArchiveRead", async (id : unknown, callback : unknown) => {
+            try {
+                checkLogin(socket);
+                const { data, done } = await readArchive(id);
+                callbackResult({
+                    ok: true,
+                    result: {
+                        data: data.toString("base64"),
+                        done,
+                    },
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+        agentSocket.on("fsArchiveCancel", async (id : unknown, callback : unknown) => {
+            try {
+                checkLogin(socket);
+                cancelArchive(id);
+                callbackResult({
+                    ok: true,
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
         });
 
         // Datasets / folders of the bind mounts of a stack. composeYAML (optional): analyze the draft of the editor

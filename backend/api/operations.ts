@@ -261,6 +261,38 @@ function serviceAction(id : string, action : string, summary : string, run : (st
     };
 }
 
+/**
+ * Run a command line in the Dockge container (only for the operations enabled with the Console)
+ */
+async function runInDockge(args : LooseObject, cwd : string) {
+    if (typeof(args.command) !== "string" || !args.command.trim()) {
+        throw new ValidationError("command is required");
+    }
+    const shell = args.shell === "sh" ? "sh" : "bash";
+    const timeout = Math.min(3600, Math.max(1, Number(args.timeoutSeconds) || 60)) * 1000;
+    try {
+        const res = await childProcessAsync.spawn(shell, [ "-c", args.command ], {
+            cwd,
+            encoding: "utf-8",
+            timeout,
+            maxBuffer: 16 * 1024 * 1024,
+        });
+        return {
+            exitCode: res.code ?? 0,
+            stdout: limitOutput(res.stdout?.toString() ?? ""),
+            stderr: limitOutput(res.stderr?.toString() ?? ""),
+        };
+    } catch (e) {
+        const err = e as LooseObject;
+        return {
+            exitCode: typeof(err.code) === "number" ? err.code : null,
+            timedOut: err.killed === true,
+            stdout: limitOutput(err.stdout?.toString() ?? ""),
+            stderr: limitOutput(err.stderr?.toString() ?? err.message ?? ""),
+        };
+    }
+}
+
 export const operations : Operation[] = [
     {
         id: "get_info",
@@ -1136,33 +1168,38 @@ export const operations : Operation[] = [
         required: [ "name", "command" ],
         handler: async (args, server) => {
             const stack = await getManagedStack(server, args.name);
-            if (typeof(args.command) !== "string" || !args.command.trim()) {
-                throw new ValidationError("command is required");
-            }
-            const shell = args.shell === "sh" ? "sh" : "bash";
-            const timeout = Math.min(3600, Math.max(1, Number(args.timeoutSeconds) || 60)) * 1000;
-            try {
-                const res = await childProcessAsync.spawn(shell, [ "-c", args.command ], {
-                    cwd: stack.path,
-                    encoding: "utf-8",
-                    timeout,
-                    maxBuffer: 16 * 1024 * 1024,
-                });
-                return {
-                    exitCode: res.code ?? 0,
-                    stdout: limitOutput(res.stdout?.toString() ?? ""),
-                    stderr: limitOutput(res.stderr?.toString() ?? ""),
-                };
-            } catch (e) {
-                const err = e as LooseObject;
-                return {
-                    exitCode: typeof(err.code) === "number" ? err.code : null,
-                    timedOut: err.killed === true,
-                    stdout: limitOutput(err.stdout?.toString() ?? ""),
-                    stderr: limitOutput(err.stderr?.toString() ?? err.message ?? ""),
-                };
-            }
+            return await runInDockge(args, stack.path);
         },
+    },
+    {
+        id: "exec_in_stacks_dir",
+        method: "post",
+        path: "/exec",
+        summary: "Run a shell command in the Dockge container, starting from the folder that holds all the stacks (docker CLI available). Non interactive.",
+        description: "For work that is not about one stack; otherwise use exec_in_stack_dir. Only when the Console is enabled (DOCKGE_ENABLE_CONSOLE=true): it is root access to the host through the docker socket.",
+        tag: "Stacks",
+        permission: "write",
+        destructive: true,
+        enabled: (server) => server.config.enableConsole === true,
+        params: {
+            command: {
+                type: "string",
+                description: "Command line, e.g. \"ls -la\" or \"docker compose config\"",
+            },
+            shell: {
+                type: "string",
+                enum: [ "sh", "bash" ],
+                default: "bash",
+            },
+            timeoutSeconds: {
+                type: "integer",
+                default: 60,
+                minimum: 1,
+                maximum: 3600,
+            },
+        },
+        required: [ "command" ],
+        handler: async (args, server) => runInDockge(args, server.stacksDir),
     },
     {
         id: "list_image_updates",

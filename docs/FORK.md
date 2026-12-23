@@ -13,7 +13,7 @@ Questo fork aggiunge a Dockge:
 - API REST + endpoint MCP per script e assistenti AI, con chiavi API.
   - **solo stack gestiti**: le API vedono e toccano soltanto gli stack gestiti da Dockge (`list_stacks` non mostra gli altri progetti compose dell'host); le operazioni sui file richiedono sempre uno stack gestito e si limitano alla sua cartella e ai volumi dichiarati nel suo compose che stanno nella cartella degli stack o in `DOCKGE_BROWSE_ROOTS` (mai un volume che contenga l'intera cartella degli stack); `list_host_paths` elenca solo cartelle, senza file;
   - file di stack e volumi: `list_files`, `read_file`, `write_file`, `make_dir`, `move_file`, `delete_file`. Sempre con `stack`: percorsi relativi (`./config/app.yml`) o assoluti dei volumi dichiarati nel compose di quello stack; per scrivere nei volumi con percorso assoluto, montali in Dockge senza `:ro`. Un file esistente mantiene proprietario e permessi, uno nuovo prende il proprietario della sua cartella; `lineEnding: "lf"` converte gli a capo di Windows. I punti di montaggio (dataset) e la cartella dello stack non si eliminano;
-  - comandi: `exec_in_service` (dentro un servizio avviato) ed `exec_in_stack_dir` (nel container di Dockge, dalla cartella dello stack; solo con `DOCKGE_ENABLE_CONSOLE=true`).
+  - comandi: `exec_in_service` (dentro un servizio avviato), `exec_in_stack_dir` (nel container di Dockge, dalla cartella dello stack) o `exec_in_stacks_dir` (dalla cartella che contiene tutti gli stack; entrambi solo con `DOCKGE_ENABLE_CONSOLE=true`).
 
 Dataset ZFS per stack e volumi: in corso, vedi [ZFS-DESIGN.md](ZFS-DESIGN.md). Dockge riconosce i dataset e, su TrueNAS con l'API configurata, crea come dataset i nuovi stack e i loro volumi.
 
@@ -82,6 +82,7 @@ L'immagine fissa `docker compose` alla **v5.0.2** (binario ufficiale, verificato
 
 - Il riquadro **File** nella pagina dello stack mostra i file della cartella dello stack e, con i pulsanti in alto, dei volumi montati con percorso assoluto (se sono dentro `DOCKGE_BROWSE_ROOTS` e montati in Dockge; per scriverci, senza `:ro`).
 - Clic su un file di testo per modificarlo: se ha gli a capo di Windows (CRLF) e è uno script o un file di configurazione, al salvataggio vengono convertiti in LF; c'è la casella "eseguibile". **Salva e riavvia** riavvia il servizio scelto.
+- **Scarica cartella** (o la nuvoletta accanto a una cartella) la scarica come `.tar.gz`, con permessi e proprietari, fino a 2 GiB; i link restano link. I file di un database vanno copiati a servizio fermo, o da uno snapshot.
 - Carica (anche trascinando i file nel riquadro), scarica, nuova cartella, rinomina, elimina. Un file esistente mantiene proprietario e permessi; uno nuovo prende il proprietario della cartella.
 - Le stesse operazioni sono nelle API (`list_files`, `read_file`, `write_file`, …).
 - I file dei volumi Docker (`dati:/data`) si vedono solo se monti in Dockge la cartella dei volumi di Docker allo stesso percorso (`docker info -f '{{.DockerRootDir}}'` + `/volumes`) e la aggiungi a `DOCKGE_BROWSE_ROOTS`. Compaiono solo i volumi usati dallo stack. Senza `:ro` si possono anche modificare.

@@ -3,6 +3,7 @@ import { promises as fsAsync } from "fs";
 import path from "path";
 import { DockgeServer } from "./dockge-server";
 import { ValidationError } from "./util-server";
+import { startArchive } from "./archive-download";
 import { getBrowseRoots } from "./file-browser";
 import { mountAt, mountsInside, readMountInfo } from "./zfs/mountinfo";
 import { log } from "./log";
@@ -266,6 +267,18 @@ export class FileService {
             lineEnding: text !== null ? lineEnding(text) : null,
             writable: await isWritable(path.dirname(target.absolute)),
         };
+    }
+
+    /**
+     * Start the download of a folder as .tar.gz (archive-download.ts)
+     */
+    async archive(input : unknown) {
+        const target = this.resolve(input ?? ".");
+        const stat = await fsAsync.stat(target.absolute).catch(() => null);
+        if (!stat || !stat.isDirectory()) {
+            throw new ValidationError(`${target.display} is not a folder`);
+        }
+        return startArchive(target.absolute, target.absolute === this.stackDir ? this.stackName : path.basename(target.absolute));
     }
 
     /**

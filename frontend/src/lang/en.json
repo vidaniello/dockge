@@ -566,5 +566,8 @@
     "overviewNothing": "Nothing to show with these filters.",
     "overviewLoading": "Reading stacks, networks and volumes…",
     "overviewUnavailable": "Map not available",
-    "overviewHiddenUsers": "Other services or containers not managed by Dockge: {0}"
+    "overviewHiddenUsers": "Other services or containers not managed by Dockge: {0}",
+    "filesDownloadFolder": "Download folder",
+    "filesDownloadFolderHint": "Download the folder as a .tar.gz archive. For the files of a database, stop the service first.",
+    "filesDownloading": "Downloading {0}: {1}"
 }

@@ -44,12 +44,19 @@
                     <font-awesome-icon icon="upload" class="me-1" />{{ $t("filesUpload") }}
                     <input type="file" multiple hidden :disabled="!writable || busy" @change="onPick">
                 </label>
+                <button class="btn btn-sm btn-normal" :disabled="archive !== null || loading" :title="$t('filesDownloadFolderHint')" @click="downloadFolder(current)">
+                    <font-awesome-icon icon="cloud-arrow-down" class="me-1" />{{ $t("filesDownloadFolder") }}
+                </button>
                 <button class="btn btn-sm btn-normal ms-auto" :disabled="busy" :title="$t('storageRefresh')" @click="load">
                     <font-awesome-icon icon="arrows-rotate" />
                 </button>
             </div>
 
             <div v-if="uploadText" class="small mb-2">{{ uploadText }}</div>
+            <div v-if="archive" class="small mb-2" role="status">
+                {{ $t("filesDownloading", [ archive.name, formatBytes(archive.bytes) ]) }}
+                <button class="btn btn-sm btn-link p-0 ms-2" @click="cancelDownload">{{ $t("cancel") }}</button>
+            </div>
             <div v-if="error" class="alert alert-danger small py-2 rounded-3">{{ error }}</div>
 
             <ul class="list-group file-list">
@@ -67,6 +74,9 @@
                     </span>
                     <span class="actions ms-2" @click.stop>
                         <button v-if="entry.type === 'file'" class="btn btn-sm btn-link p-0 me-2" :title="$t('filesDownload')" @click="download(entry)">
+                            <font-awesome-icon icon="cloud-arrow-down" />
+                        </button>
+                        <button v-if="entry.type === 'directory'" class="btn btn-sm btn-link p-0 me-2" :disabled="archive !== null" :title="$t('filesDownloadFolderHint')" @click="downloadFolder(entry.path)">
                             <font-awesome-icon icon="cloud-arrow-down" />
                         </button>
                         <button v-if="writable" class="btn btn-sm btn-link p-0 me-2" :title="$t('renameStack')" @click="askName('rename', entry)">
@@ -182,6 +192,8 @@ export default {
             error: "",
             dragging: false,
             uploadText: "",
+            /** Folder being downloaded: { id, name, bytes } */
+            archive: null,
             showName: false,
             nameMode: "",
             nameTarget: null,
@@ -269,11 +281,15 @@ export default {
     },
     watch: {
         stackName() {
+            this.cancelDownload();
             this.open(".");
         },
     },
     mounted() {
         this.load();
+    },
+    beforeUnmount() {
+        this.cancelDownload();
     },
     methods: {
         formatBytes,
@@ -450,13 +466,82 @@ export default {
                 this.$root.toastRes(res);
                 return;
             }
-            const bytes = Uint8Array.from(atob(res.result.content), (char) => char.charCodeAt(0));
-            const url = URL.createObjectURL(new Blob([ bytes ]));
+            this.saveBlob([ this.fromBase64(res.result.content) ], entry.name);
+        },
+
+        fromBase64(text) {
+            return Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
+        },
+
+        saveBlob(parts, name) {
+            const url = URL.createObjectURL(new Blob(parts));
             const link = document.createElement("a");
             link.href = url;
-            link.download = entry.name;
+            link.download = name;
             link.click();
             setTimeout(() => URL.revokeObjectURL(url), 10000);
+        },
+
+        /**
+         * Download a folder as .tar.gz, one part at a time (it works through the agents too)
+         * @param {string} folder Path
+         * @returns {Promise<void>}
+         */
+        async downloadFolder(folder) {
+            if (this.archive) {
+                return;
+            }
+            // Cancelled, or replaced by another download, while waiting for an answer
+            const token = Symbol("download");
+            const isActive = () => this.archive?.token === token;
+            this.archive = {
+                token,
+                id: null,
+                name: folder,
+                bytes: 0,
+            };
+            const started = await this.emit("fsArchive", folder);
+            if (!isActive()) {
+                if (started.ok) {
+                    this.emitArchive("fsArchiveCancel", started.result.id);
+                }
+                return;
+            }
+            let res = started;
+            const parts = [];
+            if (started.ok) {
+                this.archive.id = started.result.id;
+                this.archive.name = started.result.fileName;
+                do {
+                    res = await this.emitArchive("fsArchiveRead", started.result.id);
+                    if (!isActive()) {
+                        return;
+                    }
+                    if (res.ok) {
+                        const part = this.fromBase64(res.result.data);
+                        parts.push(part);
+                        this.archive.bytes += part.length;
+                    }
+                } while (res.ok && !res.result.done);
+            }
+            this.archive = null;
+            if (res.ok) {
+                this.saveBlob(parts, started.result.fileName);
+            } else {
+                this.$root.toastRes(res);
+            }
+        },
+
+        cancelDownload() {
+            const id = this.archive?.id;
+            this.archive = null;
+            if (id) {
+                this.emitArchive("fsArchiveCancel", id);
+            }
+        },
+
+        emitArchive(event, id) {
+            return new Promise((resolve) => this.$root.emitAgent(this.endpoint, event, id, resolve));
         },
 
         onPick(event) {
@@ -527,6 +612,11 @@ export default {
 
 <style lang="scss" scoped>
 @import "../styles/vars.scss";
+
+// The default color of the links is unreadable on the dark theme
+.files-box .btn-link:not(.text-danger) {
+    color: $primary;
+}
 
 .files-box.dragging {
     outline: 2px dashed $primary;
