@@ -38,6 +38,7 @@ declare module 'vue' {
     StackRootDropZone: typeof import('./src/components/StackRootDropZone.vue')['default']
     StackSnapshots: typeof import('./src/components/StackSnapshots.vue')['default']
     StackStorage: typeof import('./src/components/StackStorage.vue')['default']
+    StackVolumes: typeof import('./src/components/StackVolumes.vue')['default']
     Storage: typeof import('./src/components/settings/Storage.vue')['default']
     Terminal: typeof import('./src/components/Terminal.vue')['default']
     TwoFADialog: typeof import('./src/components/TwoFADialog.vue')['default']

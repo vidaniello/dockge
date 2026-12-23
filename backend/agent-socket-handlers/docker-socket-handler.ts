@@ -3,7 +3,8 @@ import { DockgeServer } from "../dockge-server";
 import { callbackError, callbackResult, checkLogin, DockgeSocket, fileExists, ValidationError } from "../util-server";
 import { promises as fsAsync } from "fs";
 import path from "path";
-import { Stack } from "../stack";
+import { DeleteResult, Stack } from "../stack";
+import { getStackVolumes } from "../stack-volumes";
 import { AgentSocket } from "../../common/agent-socket";
 import { LooseObject } from "../../common/util-common";
 import { listDirectory } from "../file-browser";
@@ -85,7 +86,7 @@ export class DockerSocketHandler extends AgentSocketHandler {
             }
         });
 
-        // options (optional): { destroyDatasets: true, confirm: <stack name> }
+        // options (optional): { destroyDatasets: true, removeVolumes: <names in Docker>, confirm: <stack name> }
         agentSocket.on("deleteStack", async (name : unknown, ...rest : unknown[]) => {
             const { options, callback } = optionsAndCallback(rest);
             try {
@@ -94,16 +95,18 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     throw new ValidationError("Name must be a string");
                 }
                 const destroyDatasets = options.destroyDatasets === true;
-                if (destroyDatasets && options.confirm !== name) {
+                const removeVolumes = Array.isArray(options.removeVolumes) ? options.removeVolumes.map(String) : [];
+                if ((destroyDatasets || removeVolumes.length > 0) && options.confirm !== name) {
                     throw new ValidationError("Type the stack name to confirm");
                 }
                 const stack = await Stack.getStack(server, name);
 
-                let datasetsKept : string[];
+                let result : DeleteResult;
                 try {
-                    ({ datasetsKept } = await stack.delete(socket, {
+                    result = await stack.delete(socket, {
                         destroyDatasets,
-                    }));
+                        removeVolumes,
+                    });
                 } catch (e) {
                     server.sendStackList();
                     throw e;
@@ -113,9 +116,9 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 callbackResult({
                     ok: true,
                     // Only the containers were removed: the stack is still there
-                    msg: datasetsKept.length > 0 ? "deleteStackKept" : "Deleted",
+                    msg: result.datasetsKept.length > 0 ? "deleteStackKept" : "Deleted",
                     msgi18n: true,
-                    datasetsKept,
+                    ...result,
                 }, callback);
 
             } catch (e) {
@@ -940,6 +943,23 @@ export class DockerSocketHandler extends AgentSocketHandler {
             }
         });
 
+        // Named volumes, anonymous volumes and tmpfs of a stack. sizes: also read the sizes (slow)
+        agentSocket.on("getStackVolumes", async (stackName : unknown, sizes : unknown, callback) => {
+            try {
+                checkLogin(socket);
+                if (typeof(stackName) !== "string") {
+                    throw new ValidationError("Stack name must be a string");
+                }
+                const stack = await Stack.getStack(server, stackName);
+                callbackResult({
+                    ok: true,
+                    ...(await getStackVolumes(server, stack, sizes === true)),
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
         // Named volumes that would be recreated empty after a rename
         agentSocket.on("getProjectScopedVolumes", async (stackName : unknown, callback) => {
             try {
@@ -954,6 +974,7 @@ export class DockerSocketHandler extends AgentSocketHandler {
                     ok: true,
                     volumes: stack.getProjectScopedVolumes(),
                     bindMounts: stack.getBindMountsInStackFolder(),
+                    boundVolumes: stack.getVolumesBoundToStackFolder(),
                 }, callback);
             } catch (e) {
                 callbackError(e, callback);

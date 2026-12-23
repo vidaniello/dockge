@@ -32,11 +32,12 @@
             <ul v-if="volumes.length > 0" class="list-group mb-2">
                 <li v-for="volume in volumes" :key="volume.hostPath || volume.source" class="list-group-item d-flex align-items-center flex-wrap gap-2">
                     <code class="path">{{ volume.relative || volume.hostPath || volume.source }}</code>
+                    <span v-if="volume.volumeName" class="small">({{ $t("storageThroughVolume", [ volume.volumeName ]) }})</span>
                     <span class="badge" :class="kindClass(volume)" :title="volume.dataset || ''">{{ kindText(volume) }}</span>
                     <span v-if="volume.migration === 'copying' && !job" class="badge bg-warning text-dark">{{ $t("conversionInterruptedShort") }}</span>
                     <span class="ms-auto d-flex gap-1">
                         <button v-if="canConvertVolume(volume)" class="btn btn-sm btn-normal" :disabled="busy || !!job" :title="$t('convertVolumeHint')" @click="openConvert(volume.relative)">{{ $t("convertButton") }}</button>
-                        <button v-if="canAdopt(volume)" class="btn btn-sm btn-normal" :disabled="busy || !!job" :title="$t('adoptHint')" @click="openAdopt(volume)">{{ $t("adoptButton") }}</button>
+                        <button v-if="canAdopt(volume) && !volume.volumeName" class="btn btn-sm btn-normal" :disabled="busy || !!job" :title="$t('adoptHint')" @click="openAdopt(volume)">{{ $t("adoptButton") }}</button>
                         <button v-if="volume.migration === 'copying' && !job" class="btn btn-sm btn-normal" :disabled="busy" @click="abort(volume.relative)">{{ $t("conversionAbort") }}</button>
                     </span>
                 </li>
