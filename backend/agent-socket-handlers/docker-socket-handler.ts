@@ -4,6 +4,7 @@ import { callbackError, callbackResult, checkLogin, DockgeSocket, fileExists, Va
 import { promises as fsAsync } from "fs";
 import path from "path";
 import { DeleteResult, Stack } from "../stack";
+import { getHostSummary, getHostSummaryDetails } from "../host-summary";
 import { getStackVolumes } from "../stack-volumes";
 import { AgentSocket } from "../../common/agent-socket";
 import { LooseObject } from "../../common/util-common";
@@ -341,6 +342,32 @@ export class DockerSocketHandler extends AgentSocketHandler {
         });
 
         // ZFS status of the stacks folder (read-only)
+        // Containers, volumes, networks and images of this host, for the home page
+        agentSocket.on("getHostSummary", async (callback) => {
+            try {
+                checkLogin(socket);
+                callbackResult({
+                    ok: true,
+                    summary: await getHostSummary(server),
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        // The slow part: sizes and ZFS
+        agentSocket.on("getHostSummaryDetails", async (refresh : unknown, callback) => {
+            try {
+                checkLogin(socket);
+                callbackResult({
+                    ok: true,
+                    details: await getHostSummaryDetails(server, refresh === true),
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
         agentSocket.on("getStorageStatus", async (...rest : unknown[]) => {
             const { options, callback } = optionsAndCallback(rest);
             try {

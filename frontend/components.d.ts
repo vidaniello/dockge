@@ -23,6 +23,7 @@ declare module 'vue' {
     General: typeof import('./src/components/settings/General.vue')['default']
     GlobalEnv: typeof import('./src/components/settings/GlobalEnv.vue')['default']
     HiddenInput: typeof import('./src/components/HiddenInput.vue')['default']
+    HostSummary: typeof import('./src/components/HostSummary.vue')['default']
     InterpolationProblems: typeof import('./src/components/InterpolationProblems.vue')['default']
     Login: typeof import('./src/components/Login.vue')['default']
     MissingVolumesDialog: typeof import('./src/components/MissingVolumesDialog.vue')['default']
