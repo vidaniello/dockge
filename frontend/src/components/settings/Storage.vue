@@ -50,7 +50,11 @@
                     </tr>
                     <tr v-if="status.space">
                         <th>{{ $t("storageSpace") }}</th>
-                        <td>{{ $t("storageSpaceValue", [ formatBytes(status.space.available), formatBytes(status.space.total) ]) }}</td>
+                        <td>
+                            <!-- ZFS: the total of this dataset does not count the others of the pool -->
+                            <template v-if="status.zfs">{{ $t("storageSpaceFree", [ formatBytes(status.space.available) ]) }}</template>
+                            <template v-else>{{ $t("storageSpaceValue", [ formatBytes(status.space.available), formatBytes(status.space.total) ]) }}</template>
+                        </td>
                     </tr>
                 </tbody>
             </table>

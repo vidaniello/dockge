@@ -38,8 +38,11 @@ export interface HostSummaryDetails {
     volumesSize : number | null;
     /** Sizes of the volumes by name */
     volumeSizes : Record<string, number>;
-    /** null when the stacks folder is not on ZFS */
-    zfs : { dataset : string | null, available : number | null, total : number | null, datasets : number | null, snapshots : number | null } | null;
+    /**
+     * null when the stacks folder is not on ZFS. used: with the child datasets and the snapshots. There is no total: the
+     * one of statfs() does not count the other datasets of the pool.
+     */
+    zfs : { dataset : string | null, available : number | null, used : number | null, datasets : number | null, snapshots : number | null } | null;
 }
 
 type Labels = Record<string, string> | null;
@@ -221,7 +224,7 @@ async function readZfs(server : DockgeServer) : Promise<HostSummaryDetails["zfs"
     const result : NonNullable<HostSummaryDetails["zfs"]> = {
         dataset: status.dataset,
         available: status.space?.available ?? null,
-        total: status.space?.total ?? null,
+        used: null,
         datasets: null,
         snapshots: null,
     };
@@ -229,7 +232,10 @@ async function readZfs(server : DockgeServer) : Promise<HostSummaryDetails["zfs"
     const provider = status.canCreate && status.stacksIsDatasetRoot ? getProvider(await getZfsSettings()) : null;
     if (provider && status.dataset) {
         try {
-            const names = (await provider.getDatasets(status.dataset, true)).map((dataset) => dataset.name);
+            const datasets = await provider.getDatasets(status.dataset, true);
+            const names = datasets.map((dataset) => dataset.name);
+            const used = datasets.find((dataset) => dataset.name === status.dataset)?.rawProperties.used;
+            result.used = used && Number.isFinite(Number(used)) ? Number(used) : null;
             result.datasets = names.filter((name) => name !== status.dataset).length;
             result.snapshots = (await provider.listSnapshots(names)).length;
         } catch (e) {
