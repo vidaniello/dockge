@@ -5,6 +5,7 @@ import { promises as fsAsync } from "fs";
 import path from "path";
 import { DeleteResult, Stack } from "../stack";
 import { getHostSummary, getHostSummaryDetails } from "../host-summary";
+import { getOverview } from "../overview";
 import { getStackVolumes } from "../stack-volumes";
 import { AgentSocket } from "../../common/agent-socket";
 import { LooseObject } from "../../common/util-common";
@@ -349,6 +350,22 @@ export class DockerSocketHandler extends AgentSocketHandler {
                 callbackResult({
                     ok: true,
                     summary: await getHostSummary(server),
+                }, callback);
+            } catch (e) {
+                callbackError(e, callback);
+            }
+        });
+
+        // How stacks, networks and volumes are connected
+        agentSocket.on("getOverview", async (callback) => {
+            try {
+                checkLogin(socket);
+                callbackResult({
+                    ok: true,
+                    overview: {
+                        ...(await getOverview(server)),
+                        stacksDir: path.resolve(server.stacksDir),
+                    },
                 }, callback);
             } catch (e) {
                 callbackError(e, callback);

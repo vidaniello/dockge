@@ -69,6 +69,7 @@ import {
     faFolderPlus,
     faHardDrive,
     faCamera,
+    faDiagramProject,
 } from "@fortawesome/free-solid-svg-icons";
 
 library.add(
@@ -139,6 +140,7 @@ library.add(
     faFolderPlus,
     faHardDrive,
     faCamera,
+    faDiagramProject,
 );
 
 export { FontAwesomeIcon };

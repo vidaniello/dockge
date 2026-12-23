@@ -109,6 +109,15 @@ L'immagine fissa `docker compose` alla **v5.0.2** (binario ufficiale, verificato
 - Mostra container, volumi, reti e immagini di tutto l'host, comprese le app di TrueNAS, e quali sono fermi, con problemi o non usati da nessun container. Con ZFS anche spazio libero, dataset e snapshot degli stack.
 - Un clic su un numero apre l'elenco. Un volume "non in uso" può contenere dati: uno stack spento con `down` lo riprende quando riparte.
 
+## Mappa
+
+- La voce **Mappa** nel menu mostra come sono collegati stack, reti, volumi e porte. È di sola lettura.
+- **Schema**: passando su un elemento, o cliccandolo per fissarlo, si evidenzia tutto ciò che è collegato. Il numero accanto a una rete o a un volume dice quanti stack lo condividono.
+- **Reti** e **Volumi e cartelle**: chi usa ogni risorsa e, per i volumi, in quale percorso e se in sola lettura. Senza filtri compaiono anche le risorse non usate.
+- **Porte**: le porte pubblicate sull'host e i conflitti, contando anche gli stack fermi. Due servizi sulla stessa porta ma su IP diversi non sono un conflitto.
+- Gli stack spenti sono letti dal compose. Quelli non gestiti da Dockge compaiono solo spuntando la casella.
+- API: `get_overview`, solo per gli stack gestiti.
+
 ## Controllo aggiornamenti delle immagini
 
 - Dockge confronta il digest dell'immagine in uso con quello pubblicato dal registry per lo stesso tag, senza scaricare nulla.
