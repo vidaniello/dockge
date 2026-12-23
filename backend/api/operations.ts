@@ -1,6 +1,7 @@
 import childProcessAsync from "promisify-child-process";
 import { DockgeServer } from "../dockge-server";
 import { DeleteResult, Stack } from "../stack";
+import { getOverview, managedOverview } from "../overview";
 import { getStackVolumes } from "../stack-volumes";
 import { ValidationError } from "../util-server";
 import { isValidServiceName, LooseObject, statusName } from "../../common/util-common";
@@ -1871,6 +1872,18 @@ export const operations : Operation[] = [
             const { cancelJob, jobSummary } = await import("../zfs/jobs");
             return jobSummary(cancelJob(String(args.id ?? "")), 5);
         },
+    },
+    {
+        id: "get_overview",
+        method: "get",
+        path: "/overview",
+        summary: "Map of the managed stacks: services with their state, networks, mounts and published ports, who shares each network and volume, and the conflicts of ports",
+        description: "Useful before changing something shared by several stacks. mounts[].source is the id of a volume. usedBy: stack/service; otherUsers: how many services or containers not managed by Dockge use it too. portConflicts also counts the stacks that are stopped. state none: no container, the data comes from compose.yaml.",
+        tag: "Host",
+        permission: "read",
+        readOnly: true,
+        params: {},
+        handler: async (_args, server) => managedOverview(await getOverview(server)),
     },
     {
         id: "list_networks",

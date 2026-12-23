@@ -377,6 +377,8 @@ La soluzione nel compose va bene e resta, perché la cartella viaggia con lo sta
 
 ## 20. Resoconto grafico: stack, reti e volumi
 
+> **Stato**: fatto. Pagina **Mappa** nel menu (`Overview.vue`, `OverviewMap.vue`), sola lettura: schema a colonne reti – stack e servizi – volumi con linee e collegamenti evidenziati, elenchi di reti e volumi con chi li usa, porte pubblicate con i conflitti. Filtri per cartella, stack, "solo ciò che è condiviso", stack non gestiti (nascosti di default). Dati in `backend/overview.ts`: API Docker, più `docker compose config` solo per gli stack fermi o senza container (tenuto in memoria finché i file non cambiano). Una vista per agent. API `get_overview`, limitata agli stack gestiti: degli altri utenti di una risorsa dà solo il numero.
+
 Una sezione (es. voce "Resoconto" o "Mappa" nel menu, o scheda della home) che mostri in modo semplice e grafico come stack, reti e volumi sono collegati tra loro. **Solo visualizzazione**: nessuna azione (avvio, eliminazione…), al massimo link alle pagine esistenti.
 
 - **Cosa mostrare**:

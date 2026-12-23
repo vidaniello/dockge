@@ -28,6 +28,7 @@ declare module 'vue' {
     Login: typeof import('./src/components/Login.vue')['default']
     MissingVolumesDialog: typeof import('./src/components/MissingVolumesDialog.vue')['default']
     NetworkInput: typeof import('./src/components/NetworkInput.vue')['default']
+    OverviewMap: typeof import('./src/components/OverviewMap.vue')['default']
     PathPicker: typeof import('./src/components/PathPicker.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']

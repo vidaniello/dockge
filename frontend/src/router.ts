@@ -6,6 +6,7 @@ import Dashboard from "./pages/Dashboard.vue";
 import DashboardHome from "./pages/DashboardHome.vue";
 import Console from "./pages/Console.vue";
 import Compose from "./pages/Compose.vue";
+import Overview from "./pages/Overview.vue";
 import ContainerTerminal from "./pages/ContainerTerminal.vue";
 
 const Settings = () => import("./pages/Settings.vue");
@@ -104,6 +105,10 @@ const routes = [
                         ]
                     },
                 ]
+            },
+            {
+                path: "/overview/:endpoint?",
+                component: Overview,
             },
         ]
     },

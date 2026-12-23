@@ -756,3 +756,27 @@ code {
 
 // Localization
 @import "localization.scss";
+
+// State of a service in the map (Overview.vue, OverviewMap.vue)
+.dot {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--muted-text);
+    border-radius: 50%;
+
+    &.running {
+        border-color: $primary;
+        background-color: $primary;
+    }
+
+    &.unhealthy {
+        border-color: $danger;
+        background-color: $danger;
+    }
+
+    &.stopped {
+        background-color: var(--muted-text);
+    }
+}

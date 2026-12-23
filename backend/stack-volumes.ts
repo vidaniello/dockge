@@ -109,7 +109,7 @@ function networkLocation(options : unknown) : string | null {
     return target.startsWith(":") ? (address ?? "") + target : target;
 }
 
-function describeDriver(driver : string, options : unknown) : { type : StackVolumeType, location : string | null } {
+export function describeDriver(driver : string, options : unknown) : { type : StackVolumeType, location : string | null } {
     if (driver !== "local") {
         return {
             type: "other",
