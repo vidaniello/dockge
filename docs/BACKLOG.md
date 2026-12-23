@@ -171,6 +171,8 @@ L'immagine fissa `docker compose` alla v5.0.2 (`docker/Dockerfile`): dalla v5.1.
 
 ## 11. Home: riepilogo degli stack gestiti e delle altre risorse
 
+> **Stato**: fatto. Un gruppo per ogni istanza (Dockge e i suoi agent, `HostSummary.vue`): stack gestiti attivi / usciti / inattivi / aggiornabili, e sotto, più piccolo, quanti non sono gestiti; container, volumi, reti e immagini con quelli fermi, con problemi o non in uso (`backend/host-summary.ts`, dall'API Docker). Dimensioni e dati ZFS (spazio libero, dataset, snapshot) arrivano dopo, tenuti in memoria 5 minuti. Un clic su un numero apre l'elenco nella home stessa, con i link agli stack. Solo informazioni: dalla home non si elimina nulla.
+
 La home (`frontend/src/pages/DashboardHome.vue`) conta tutti gli stack, compresi quelli non gestiti da Dockge.
 
 - Contare solo gli stack gestiti (attivi / fermi / con errori / con aggiornamenti delle immagini), e mostrare a parte, più piccolo, quanti stack non gestiti ci sono.
@@ -313,7 +315,7 @@ In generale fallisce ogni volta che serve un certificato non pubblico o un'auten
 
 > **Stato**: fatto. `backend/stack-volumes.ts` elenca volumi con nome, anonimi, NFS / CIFS, tmpfs e quelli rimasti da un compose precedente, con nome reale, posizione, dimensione, chi li usa e se appartengono solo allo stack: riquadro **Volumi Docker** nella pagina dello stack e API `list_stack_volumes`. I volumi `local` che sono un bind (`driver_opts`) valgono come bind per file e ZFS. Eliminazione dello stack: elenca i volumi e chiede se eliminarli (di default restano), mai quelli esterni o usati altrove; API `delete_stack` con `volumes: keep | destroy`. Rinomina: corretti `name:` del progetto personalizzato (prima i volumi sarebbero ripartiti vuoti) e `name: ${COMPOSE_PROJECT_NAME}_x`; avviso per i volumi anonimi e per i bind in `driver_opts` dentro lo stack. File nei volumi: solo se la cartella dei volumi di Docker è montata in Dockge (vedi `FORK.md`).
 >
-> Resta: copiare un volume con nome in una cartella / dataset dello stack; leggere i file con un container temporaneo, senza montare la cartella di Docker; volumi non usati nella home (punto 11).
+> Resta: copiare un volume con nome in una cartella / dataset dello stack; leggere i file con un container temporaneo, senza montare la cartella di Docker.
 
 Quasi tutte le funzioni sui volumi aggiunte nel fork ragionano solo sui **bind mount** (`./dati:/data`, `/mnt/pool/app:/data`, `type: bind`). I **volumi con nome** (`dati:/data` + sezione `volumes:` di primo livello) e gli altri tipi vengono ignorati senza dirlo: per l'utente sembra che lo stack "non abbia dati".
 

@@ -103,6 +103,12 @@ L'immagine fissa `docker compose` alla **v5.0.2** (binario ufficiale, verificato
 - Dockge tiene anche una copia della cartella di ogni stack nel suo database: se il compose viene sostituito e perde `x-dockge.folder`, lo stack resta al suo posto con il badge **Allinea**. Nella pagina dello stack si sceglie se riscrivere la cartella nel compose o togliere lo stack dalla cartella. Se compose e copia sono diversi vince il compose.
 - Le stesse operazioni sono disponibili nelle API (`list_folders`, `create_folder`, `move_folder`, `delete_folder`, `set_stack_folder`, `align_stack_folder`).
 
+## Home
+
+- Conta gli stack gestiti da Dockge (attivi, usciti, inattivi, aggiornabili); quelli non gestiti sono indicati a parte. Con più agent c'è un gruppo per ciascuno.
+- Mostra container, volumi, reti e immagini di tutto l'host, comprese le app di TrueNAS, e quali sono fermi, con problemi o non usati da nessun container. Con ZFS anche spazio libero, dataset e snapshot degli stack.
+- Un clic su un numero apre l'elenco. Un volume "non in uso" può contenere dati: uno stack spento con `down` lo riprende quando riparte.
+
 ## Controllo aggiornamenti delle immagini
 
 - Dockge confronta il digest dell'immagine in uso con quello pubblicato dal registry per lo stesso tag, senza scaricare nulla.

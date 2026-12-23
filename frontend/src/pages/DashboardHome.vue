@@ -8,23 +8,8 @@
             <div class="row first-row">
                 <!-- Left -->
                 <div class="col-md-7">
-                    <!-- Stats -->
-                    <div class="shadow-box big-padding text-center mb-4">
-                        <div class="row">
-                            <div class="col">
-                                <h3>{{ $t("active") }}</h3>
-                                <span class="num active">{{ activeNum }}</span>
-                            </div>
-                            <div class="col">
-                                <h3>{{ $t("exited") }}</h3>
-                                <span class="num exited">{{ exitedNum }}</span>
-                            </div>
-                            <div class="col">
-                                <h3>{{ $t("inactive") }}</h3>
-                                <span class="num inactive">{{ inactiveNum }}</span>
-                            </div>
-                        </div>
-                    </div>
+                    <!-- Stacks and Docker resources of every Dockge instance -->
+                    <HostSummary v-for="item in endpoints" :key="item.endpoint" :endpoint="item.endpoint" :title="item.title" />
 
                     <!-- Docker Run -->
                     <h2 class="mb-3">{{ $t("Docker Run") }}</h2>
@@ -145,11 +130,11 @@
 </template>
 
 <script>
-import { statusNameShort } from "../../../common/util-common";
+import HostSummary from "../components/HostSummary.vue";
 
 export default {
     components: {
-
+        HostSummary,
     },
     props: {
         calculatedHeight: {
@@ -218,14 +203,13 @@ export default {
             return last ? new Date(last).toLocaleString() : this.$t("never");
         },
 
-        activeNum() {
-            return this.getStatusNum("active");
-        },
-        inactiveNum() {
-            return this.getStatusNum("inactive");
-        },
-        exitedNum() {
-            return this.getStatusNum("exited");
+        /** This Dockge and its agents */
+        endpoints() {
+            const agents = Object.keys(this.$root.agentList).filter((endpoint) => endpoint !== "");
+            return [ "", ...agents ].map((endpoint) => ({
+                endpoint,
+                title: agents.length > 0 ? this.$root.endpointDisplayFunction(endpoint) || this.$t("currentEndpoint") : this.$t("summaryStacks"),
+            }));
         },
     },
 
@@ -316,18 +300,6 @@ export default {
                     };
                 }
             });
-        },
-
-        getStatusNum(statusName) {
-            let num = 0;
-
-            for (let stackName in this.$root.completeStackList) {
-                const stack = this.$root.completeStackList[stackName];
-                if (statusNameShort(stack.status) === statusName) {
-                    num += 1;
-                }
-            }
-            return num;
         },
 
         convertDockerRun() {
@@ -432,21 +404,6 @@ export default {
         padding-left: 24px;
         color: var(--muted-text);
         word-break: break-all;
-    }
-}
-
-.num {
-    font-size: 30px;
-
-    font-weight: bold;
-    display: block;
-
-    &.active {
-        color: $primary;
-    }
-
-    &.exited {
-        color: $danger;
     }
 }
 
