@@ -311,6 +311,10 @@ In generale fallisce ogni volta che serve un certificato non pubblico o un'auten
 
 ## 18. Volumi: considerare anche i volumi con nome e gli altri tipi, non solo i bind mount
 
+> **Stato**: fatto. `backend/stack-volumes.ts` elenca volumi con nome, anonimi, NFS / CIFS, tmpfs e quelli rimasti da un compose precedente, con nome reale, posizione, dimensione, chi li usa e se appartengono solo allo stack: riquadro **Volumi Docker** nella pagina dello stack e API `list_stack_volumes`. I volumi `local` che sono un bind (`driver_opts`) valgono come bind per file e ZFS. Eliminazione dello stack: elenca i volumi e chiede se eliminarli (di default restano), mai quelli esterni o usati altrove; API `delete_stack` con `volumes: keep | destroy`. Rinomina: corretti `name:` del progetto personalizzato (prima i volumi sarebbero ripartiti vuoti) e `name: ${COMPOSE_PROJECT_NAME}_x`; avviso per i volumi anonimi e per i bind in `driver_opts` dentro lo stack. File nei volumi: solo se la cartella dei volumi di Docker è montata in Dockge (vedi `FORK.md`).
+>
+> Resta: copiare un volume con nome in una cartella / dataset dello stack; leggere i file con un container temporaneo, senza montare la cartella di Docker; volumi non usati nella home (punto 11).
+
 Quasi tutte le funzioni sui volumi aggiunte nel fork ragionano solo sui **bind mount** (`./dati:/data`, `/mnt/pool/app:/data`, `type: bind`). I **volumi con nome** (`dati:/data` + sezione `volumes:` di primo livello) e gli altri tipi vengono ignorati senza dirlo: per l'utente sembra che lo stack "non abbia dati".
 
 - **Dove oggi si considerano solo i bind** (verificato):

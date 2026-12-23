@@ -8,6 +8,7 @@ import { dockerApiGet } from "../docker-api";
 import { isInContainer } from "../host-ips";
 import { hasVariable, splitShort } from "../bind-mounts";
 import { log } from "../log";
+import { bindDevice } from "../stack-volumes";
 import { getZfsSettings, isTrueNasConfigured } from "./settings";
 import { DatasetInfo, getProvider } from "./provider";
 import { TrueNasCertificateError, TrueNasClient } from "./truenas-client";
@@ -76,6 +77,8 @@ export type VolumeLocation = "stack" | "otherStack" | "external";
 export interface VolumeStorage {
     /** Services that mount it */
     services : string[];
+    /** Set when it is mounted through a named volume with a bind in driver_opts */
+    volumeName? : string;
     /** Bind source as written in compose.yaml (or as resolved by docker compose config) */
     source : string;
     /** Absolute path, null when it contains a variable that could not be resolved */
@@ -473,6 +476,22 @@ export interface BindSource {
     service : string;
     /** As written, or absolute when resolved by docker compose config */
     source : string;
+    /** Named volume that is only a bind on this folder (driver_opts) */
+    volumeName? : string;
+}
+
+/**
+ * Named volumes that are only a bind mount: name => host folder
+ */
+function volumeBinds(volumes : unknown) : Map<string, string> {
+    const result = new Map<string, string>();
+    for (const [ name, definition ] of Object.entries((volumes ?? {}) as Record<string, { driver_opts? : unknown } | null>)) {
+        const device = bindDevice(definition?.driver_opts);
+        if (device) {
+            result.set(name, device);
+        }
+    }
+    return result;
 }
 
 /**
@@ -490,6 +509,7 @@ export function bindSourcesFromYAML(content : string) : BindSource[] {
         return [];
     }
     const result : BindSource[] = [];
+    const throughVolume = volumeBinds(config.volumes);
     for (const [ service, definition ] of Object.entries(services)) {
         const volumes = (definition as { volumes? : unknown } | null)?.volumes;
         if (!Array.isArray(volumes)) {
@@ -504,6 +524,12 @@ export function bindSourcesFromYAML(content : string) : BindSource[] {
                         service,
                         source: parts.host,
                     });
+                } else if (parts && throughVolume.has(parts.host)) {
+                    result.push({
+                        service,
+                        source: throughVolume.get(parts.host) as string,
+                        volumeName: parts.host,
+                    });
                 }
             } else if (volume && typeof volume === "object") {
                 const { type, source } = volume as { type? : unknown, source? : unknown };
@@ -511,6 +537,12 @@ export function bindSourcesFromYAML(content : string) : BindSource[] {
                     result.push({
                         service,
                         source,
+                    });
+                } else if (typeof source === "string" && throughVolume.has(source)) {
+                    result.push({
+                        service,
+                        source: throughVolume.get(source) as string,
+                        volumeName: source,
                     });
                 }
             }
@@ -537,6 +569,7 @@ export async function loadComposeConfig(stack : Stack) : Promise<Record<string, 
  */
 export function bindSourcesFromConfig(config : Record<string, unknown>) : BindSource[] {
     const result : BindSource[] = [];
+    const throughVolume = volumeBinds(config?.volumes);
     for (const [ service, definition ] of Object.entries((config?.services ?? {}) as Record<string, unknown>)) {
         const volumes = (definition as { volumes? : unknown } | null)?.volumes;
         if (!Array.isArray(volumes)) {
@@ -547,6 +580,12 @@ export function bindSourcesFromConfig(config : Record<string, unknown>) : BindSo
                 result.push({
                     service,
                     source: volume.source,
+                });
+            } else if (volume?.type === "volume" && throughVolume.has(volume.source)) {
+                result.push({
+                    service,
+                    source: throughVolume.get(volume.source) as string,
+                    volumeName: volume.source,
                 });
             }
         }
@@ -570,7 +609,7 @@ function toRelative(target : string, stackDir : string) : string {
  * @param stacksDir Absolute path of the stacks folder
  * @param mounts Content of mountinfo
  */
-export function describeBindSource(source : string, stackDir : string, stacksDir : string, mounts : MountEntry[]) : Omit<VolumeStorage, "services"> {
+export function describeBindSource(source : string, stackDir : string, stacksDir : string, mounts : MountEntry[]) : Omit<VolumeStorage, "services" | "volumeName"> {
     const base : Omit<VolumeStorage, "services"> = {
         source,
         hostPath: null,
@@ -683,7 +722,7 @@ export async function getStackStorage(server : DockgeServer, stackName : string,
 
     // One entry per path, with the services that mount it
     const byPath = new Map<string, VolumeStorage>();
-    for (const { service, source } of sources) {
+    for (const { service, source, volumeName } of sources) {
         const description = describeBindSource(source, stackDir, stacksDir, mounts);
         const key = description.hostPath ?? source;
         const existing = byPath.get(key);
@@ -694,6 +733,7 @@ export async function getStackStorage(server : DockgeServer, stackName : string,
         } else {
             byPath.set(key, {
                 services: [ service ],
+                ...(volumeName ? { volumeName } : {}),
                 ...description,
             });
         }

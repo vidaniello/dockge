@@ -8,7 +8,7 @@ import { RUNNING } from "../../common/util-common";
 import { analyzeBindMountsUnder, rewriteBindMounts } from "../bind-mounts";
 import { explainAdminOnly, withDatasetReleased, getCreationContext, isDatasetMount, MANAGED_PROPERTY, STACK_PROPERTY, VOLUME_PROPERTY, waitForMount } from "./datasets";
 import { normalizeVolumePath } from "./recipe";
-import { forgetStackDatasets } from "./storage";
+import { bindSourcesFromYAML, forgetStackDatasets } from "./storage";
 
 /**
  * Adoption of an existing dataset into a stack (docs/ZFS-DESIGN.md §6.4): a dataset created elsewhere
@@ -61,10 +61,17 @@ export async function adoptDataset(server : DockgeServer, stackName : string, so
     const oldMount = info.mountpoint ?? "/mnt/" + source;
     const binds = analyzeBindMountsUnder(stack.composeYAML, oldMount, "./" + clean);
 
+    // A volume created in Docker keeps the old path, also after changing driver_opts
+    const throughVolume = (yaml : string) => bindSourcesFromYAML(yaml).filter(({ source, volumeName }) => volumeName && !path.relative(oldMount, source).startsWith(".."));
+    const [ volumeBind ] = throughVolume(stack.composeYAML);
+    if (volumeBind) {
+        throw new ValidationError(`${oldMount} is used through the volume ${volumeBind.volumeName} (driver_opts): mount it directly with ${oldMount}:/path in compose.yaml first`);
+    }
+
     // Other stacks that use it would lose it
     const otherStacks : string[] = [];
     for (const [ name, other ] of await Stack.getStackList(server)) {
-        if (name !== stackName && other.isManagedByDockge && analyzeBindMountsUnder(other.composeYAML, oldMount, "./x").rewrites.length > 0) {
+        if (name !== stackName && other.isManagedByDockge && (analyzeBindMountsUnder(other.composeYAML, oldMount, "./x").rewrites.length > 0 || throughVolume(other.composeYAML).length > 0)) {
             otherStacks.push(name);
         }
     }

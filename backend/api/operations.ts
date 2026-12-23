@@ -1,6 +1,7 @@
 import childProcessAsync from "promisify-child-process";
 import { DockgeServer } from "../dockge-server";
-import { Stack } from "../stack";
+import { DeleteResult, Stack } from "../stack";
+import { getStackVolumes } from "../stack-volumes";
 import { ValidationError } from "../util-server";
 import { isValidServiceName, LooseObject, statusName } from "../../common/util-common";
 import { buildInfo } from "../build-info";
@@ -470,7 +471,7 @@ export const operations : Operation[] = [
         method: "delete",
         path: "/stacks/:name",
         summary: "Stop and remove the containers of a stack and DELETE its folder (compose.yaml, .env and any data stored inside it)",
-        description: "Named volumes are not removed. Requires confirm=true. A stack that is a ZFS dataset: with datasets=keep (default) only the containers are removed, like down_stack, and the stack and its data stay (deleted: false in the answer); datasets=destroy destroys the stack dataset with all its volume datasets and snapshots (requires the setting \"destructive operations through the API\" and confirmName equal to the stack name).",
+        description: "Named volumes are kept, unless volumes=destroy (see list_stack_volumes). Requires confirm=true. A stack that is a ZFS dataset: with datasets=keep (default) only the containers are removed, like down_stack, and the stack and its data stay (deleted: false in the answer); datasets=destroy destroys the stack dataset with all its volume datasets and snapshots (requires the setting \"destructive operations through the API\" and confirmName equal to the stack name).",
         tag: "Stacks",
         permission: "write",
         destructive: true,
@@ -486,9 +487,15 @@ export const operations : Operation[] = [
                 default: "keep",
                 description: "Stack that is a ZFS dataset: keep its datasets, or destroy them with their snapshots",
             },
+            volumes: {
+                type: "string",
+                enum: [ "keep", "destroy" ],
+                default: "keep",
+                description: "destroy: also delete the Docker volumes marked removable by list_stack_volumes, with their data. Never the external ones or those used elsewhere. Requires the setting \"destructive operations through the API\" and confirmName",
+            },
             confirmName: {
                 type: "string",
-                description: "With datasets=destroy: the stack name again",
+                description: "With datasets=destroy or volumes=destroy: the stack name again",
             },
         },
         required: [ "name", "confirm" ],
@@ -497,16 +504,25 @@ export const operations : Operation[] = [
                 throw new ValidationError("Set confirm=true to delete the stack");
             }
             const destroyDatasets = args.datasets === "destroy";
-            if (destroyDatasets) {
+            const destroyVolumes = args.volumes === "destroy";
+            if (destroyDatasets || destroyVolumes) {
                 await checkDestructive(args.confirmName, args.name);
             }
             const stack = await getManagedStack(server, args.name);
-            let datasetsKept : string[] = [];
+            let deletion : DeleteResult = {
+                datasetsKept: [],
+                volumesRemoved: [],
+                volumesFailed: [],
+            };
+            // Without Docker API there is nothing to tell
+            const volumesBefore = await getStackVolumes(server, stack).then(({ volumes }) => volumes, () => []);
             const result = await runWithOutput(stack, async () => {
-                ({ datasetsKept } = await stack.delete(undefined, {
+                deletion = await stack.delete(undefined, {
                     destroyDatasets,
-                }));
+                    removeVolumes: destroyVolumes ? "all" : [],
+                });
             });
+            const { datasetsKept, volumesRemoved, volumesFailed } = deletion;
             server.sendStackList();
             if (!result.ok) {
                 return result;
@@ -522,6 +538,10 @@ export const operations : Operation[] = [
             return {
                 ...result,
                 deleted: true,
+                volumesRemoved,
+                volumesFailed,
+                // Still on the disk
+                volumesKept: volumesBefore.filter((volume) => volume.removable && !volumesRemoved.includes(volume.name as string)).map((volume) => volume.name),
             };
         },
     },
@@ -1250,6 +1270,39 @@ export const operations : Operation[] = [
         handler: async (args, server) => {
             const stack = await getManagedStack(server, args.name);
             return getStackStorage(server, stack.name);
+        },
+    },
+    {
+        id: "list_stack_volumes",
+        method: "get",
+        path: "/stacks/:name/volumes",
+        summary: "Volumes of a stack that are not bind mounts: named volumes, anonymous volumes and tmpfs, with their type, real name, place on the host, size, services and whether they belong only to this stack",
+        description: "type: volume (data stored by Docker), bind (a host folder through driver_opts), network (NFS/CIFS), anonymous, tmpfs (in memory), other. declared=false: left by an older version of compose.yaml. removable: can be deleted with the stack (delete_stack volumes=destroy). Their data is not in the ZFS snapshots of the stack. Bind mounts are in get_stack_storage.",
+        tag: "Storage",
+        permission: "read",
+        readOnly: true,
+        params: {
+            name: stackName,
+            sizes: {
+                type: "boolean",
+                description: "Also read the sizes: slow with many or big volumes",
+                default: false,
+            },
+        },
+        required: [ "name" ],
+        handler: async (args, server) => {
+            const stack = await getManagedStack(server, args.name);
+            const { volumes, configError } = await getStackVolumes(server, stack, args.sizes === true || args.sizes === "true");
+            // Only the stacks managed by Dockge are visible through the API
+            const managed = new Set([ ...(await Stack.getStackList(server, true)).values() ].filter((item) => item.isManagedByDockge).map((item) => item.name));
+            return {
+                volumes: volumes.map((volume) => ({
+                    ...volume,
+                    usedBy: volume.usedBy.filter((name) => managed.has(name)),
+                    otherUsers: volume.usedBy.filter((name) => !managed.has(name)).length,
+                })),
+                configError,
+            };
         },
     },
     {

@@ -84,6 +84,14 @@ L'immagine fissa `docker compose` alla **v5.0.2** (binario ufficiale, verificato
 - Clic su un file di testo per modificarlo: se ha gli a capo di Windows (CRLF) e è uno script o un file di configurazione, al salvataggio vengono convertiti in LF; c'è la casella "eseguibile". **Salva e riavvia** riavvia il servizio scelto.
 - Carica (anche trascinando i file nel riquadro), scarica, nuova cartella, rinomina, elimina. Un file esistente mantiene proprietario e permessi; uno nuovo prende il proprietario della cartella.
 - Le stesse operazioni sono nelle API (`list_files`, `read_file`, `write_file`, …).
+- I file dei volumi Docker (`dati:/data`) si vedono solo se monti in Dockge la cartella dei volumi di Docker allo stesso percorso (`docker info -f '{{.DockerRootDir}}'` + `/volumes`) e la aggiungi a `DOCKGE_BROWSE_ROOTS`. Compaiono solo i volumi usati dallo stack. Senza `:ro` si possono anche modificare.
+
+## Volumi Docker
+
+- Il riquadro **Volumi Docker** nella pagina dello stack elenca i volumi che non sono bind mount: con nome, esterni, anonimi, di rete (NFS / CIFS), in memoria (tmpfs) e quelli rimasti da un compose precedente. I loro dati sono fuori dalla cartella dello stack: gli snapshot dello stack non li comprendono.
+- **Eliminazione**: il dialogo elenca i volumi che appartengono solo allo stack; restano sul disco, a meno di spuntare la casella e scrivere il nome dello stack. I volumi esterni o usati da altri stack o container non si eliminano mai.
+- **Rinomina**: i volumi con nome si conservano; quelli anonimi ripartono vuoti (il dialogo avvisa).
+- API: `list_stack_volumes` (`sizes=true` per le dimensioni) e `delete_stack` con `volumes: "destroy"` (serve l'impostazione delle operazioni distruttive e `confirmName`).
 
 ## Cartelle della barra laterale
 

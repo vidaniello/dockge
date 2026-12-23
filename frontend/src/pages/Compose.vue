@@ -206,6 +206,13 @@
                         @changed="onStorageChanged"
                     />
 
+                    <!-- Named volumes, anonymous volumes, tmpfs -->
+                    <StackVolumes
+                        v-if="!isEditMode && !isAdd && stackVolumes.length > 0"
+                        :volumes="stackVolumes"
+                        :is-dataset="!!stackStorage?.isDataset"
+                    />
+
                     <!-- Snapshots of a stack that is a ZFS dataset -->
                     <StackSnapshots
                         v-if="!isEditMode && !isAdd && stackStorage && stackStorage.isDataset && storageStatus && storageStatus.canCreate"
@@ -433,6 +440,11 @@
                     </div>
                 </div>
 
+                <div v-if="renameBoundVolumes.length > 0" class="alert alert-danger mt-3 mb-0">{{ $t("renameStackBoundVolumes", [ renameBoundVolumes.join(", ") ]) }}</div>
+                <div v-if="renameAnonymousVolumes.length > 0" class="alert alert-danger mt-3 mb-0">
+                    {{ $t("renameStackAnonymousVolumes", [ renameAnonymousVolumes.map((volume) => `${volume.uses[0].service}: ${volume.uses[0].target}`).join(", ") ]) }}
+                </div>
+
                 <div v-if="renameBindRewrites.length > 0" class="mt-3">
                     <p class="mb-2">{{ $t("renameStackBindsRewritten") }}</p>
                     <ul class="mb-0">
@@ -469,13 +481,32 @@
                         <input id="delete-keep" v-model="deleteMode" class="form-check-input" type="radio" value="keep">
                         <label class="form-check-label" for="delete-keep">{{ $t("deleteStackKeep") }}</label>
                     </div>
-                    <template v-if="deleteMode === 'destroy'">
-                        <label class="form-label mt-2" for="delete-confirm">{{ $t("deleteStackTypeName") }}</label>
-                        <input id="delete-confirm" v-model="deleteConfirm" class="form-control" autocomplete="off" :placeholder="stack.name" />
-                    </template>
                 </template>
                 <template v-else>
                     {{ $t("deleteStackMsg") }}
+                </template>
+
+                <!-- Docker volumes: kept, unless asked -->
+                <div v-if="removableVolumes.length > 0 && !keepDatasets" class="mt-3">
+                    <div class="mb-1">{{ $t("deleteStackVolumes") }}</div>
+                    <ul class="mb-2">
+                        <li v-for="volume in removableVolumes" :key="volume.name" class="volume-name">
+                            <template v-if="volume.type === 'anonymous'">{{ volume.uses[0].service }}: {{ volume.uses[0].target }} [{{ $t("volumeType_anonymous") }}]</template>
+                            <code v-else>{{ volume.name }}</code>
+                            <template v-if="volume.size !== null"> ({{ formatBytes(volume.size) }})</template>
+                            <template v-if="volume.type === 'bind' || volume.type === 'network'"> — {{ $t("deleteStackVolumeReference", [ volume.location ]) }}</template>
+                        </li>
+                    </ul>
+                    <div class="form-check">
+                        <input id="delete-volumes" v-model="deleteVolumes" class="form-check-input" type="checkbox">
+                        <label class="form-check-label" for="delete-volumes">{{ $t("deleteStackVolumesToo") }}</label>
+                    </div>
+                    <div v-if="!deleteVolumes" class="form-text">{{ $t("deleteStackVolumesKept") }}</div>
+                </div>
+
+                <template v-if="deleteNeedsName">
+                    <label class="form-label mt-3" for="delete-confirm">{{ $t("deleteStackTypeName") }}</label>
+                    <input id="delete-confirm" v-model="deleteConfirm" class="form-control" autocomplete="off" :placeholder="stack.name" />
                 </template>
             </BModal>
         </div>
@@ -508,6 +539,8 @@ import PathPicker from "../components/PathPicker.vue";
 import MissingVolumesDialog from "../components/MissingVolumesDialog.vue";
 import StackSnapshots from "../components/StackSnapshots.vue";
 import StackStorage from "../components/StackStorage.vue";
+import { formatBytes } from "../util-frontend";
+import StackVolumes from "../components/StackVolumes.vue";
 import StackFiles from "../components/StackFiles.vue";
 import InterpolationProblems from "../components/InterpolationProblems.vue";
 import { interpolateConfig, readVariables } from "../../../common/compose-interpolation";
@@ -564,6 +597,7 @@ export default {
         MissingVolumesDialog,
         StackSnapshots,
         StackStorage,
+        StackVolumes,
         StackFiles,
         InterpolationProblems,
         FontAwesomeIcon,
@@ -641,6 +675,7 @@ export default {
             showDeleteDialog: false,
             // ZFS: what deleting the stack destroys, and the choice keep / destroy
             deleteInfo: null,
+            deleteVolumes: false,
             deleteMode: "destroy",
             deleteConfirm: "",
             newContainerName: "",
@@ -661,6 +696,8 @@ export default {
             // ZFS (read-only): status of the stacks folder of the endpoint, datasets of the bind mounts
             storageStatus: null,
             stackStorage: null,
+            stackVolumes: [],
+            renameBoundVolumes: [],
             zfsSettings: null,
             showApplyRecipe: false,
             applyRecipeVolume: null,
@@ -721,10 +758,25 @@ export default {
         },
 
         deleteReady() {
-            if (this.deleteInfo?.datasets?.length > 0 && this.deleteMode === "destroy") {
-                return this.deleteConfirm === this.stack.name;
+            return !this.deleteNeedsName || this.deleteConfirm === this.stack.name;
+        },
+
+        /** Data that cannot be recovered: datasets with their snapshots, or Docker volumes */
+        deleteNeedsName() {
+            if (this.keepDatasets) {
+                return false;
             }
-            return true;
+            return this.deleteInfo?.datasets?.length > 0 || (this.deleteVolumes && this.removableVolumes.length > 0);
+        },
+
+        /** Docker volumes that belong only to this stack */
+        removableVolumes() {
+            return this.stackVolumes.filter((volume) => volume.removable);
+        },
+
+        /** Their data is not found by the containers created again by a rename */
+        renameAnonymousVolumes() {
+            return this.stackVolumes.filter((volume) => volume.type === "anonymous" && volume.exists);
         },
 
         /**
@@ -885,6 +937,11 @@ export default {
             this.scheduleStackStorage();
         },
 
+        // Started, stopped or removed: volumes may have been created
+        status() {
+            this.loadStackVolumes();
+        },
+
         endpoint() {
             this.loadStorageStatus();
             this.loadGlobalENV();
@@ -981,6 +1038,8 @@ export default {
 
     },
     methods: {
+        formatBytes,
+
         startServiceStatusTimeout() {
             clearTimeout(serviceStatusTimeout);
             serviceStatusTimeout = setTimeout(async () => {
@@ -1160,6 +1219,34 @@ export default {
         },
 
         /**
+         * Named volumes, anonymous volumes and tmpfs of the saved stack. The sizes come later: Docker needs time.
+         * @returns {void}
+         */
+        loadStackVolumes() {
+            const endpoint = this.endpoint;
+            const name = this.stack.name;
+            if (!name || this.isAdd) {
+                return;
+            }
+            const load = (sizes, done) => this.$root.emitAgent(endpoint, "getStackVolumes", name, sizes, (res) => {
+                if (endpoint !== this.endpoint || name !== this.stack.name || !res.ok) {
+                    return;
+                }
+                const known = new Map(this.stackVolumes.map((volume) => [ volume.name, volume.size ]));
+                this.stackVolumes = res.volumes.map((volume) => ({
+                    ...volume,
+                    size: volume.size ?? known.get(volume.name) ?? null,
+                }));
+                done?.();
+            });
+            load(false, () => {
+                if (this.stackVolumes.some((volume) => volume.exists)) {
+                    load(true);
+                }
+            });
+        },
+
+        /**
          * Storage of a bind source as written in a volume row ("./library", "/mnt/tank/media")
          * @param {string} source Host part of the volume
          * @returns {object|null} Entry of getStackStorage
@@ -1255,6 +1342,7 @@ export default {
                 if (res.ok) {
                     this.stack = res.stack;
                     this.yamlCodeChange();
+                    this.loadStackVolumes();
                     this.processing = false;
                     this.bindTerminal();
                 } else {
@@ -1448,6 +1536,8 @@ export default {
         openRenameDialog() {
             this.renameNewName = this.stack.name;
             this.renameVolumes = [];
+            this.renameBoundVolumes = [];
+            this.loadStackVolumes();
             this.renameKeepVolumes = true;
             this.renameBindRewrites = [];
             this.renameBindSkipped = [];
@@ -1456,6 +1546,7 @@ export default {
             this.$root.emitAgent(this.endpoint, "getProjectScopedVolumes", this.stack.name, (res) => {
                 if (res.ok) {
                     this.renameVolumes = res.volumes;
+                    this.renameBoundVolumes = res.boundVolumes ?? [];
                     this.renameBindRewrites = res.bindMounts?.rewrites ?? [];
                     this.renameBindSkipped = res.bindMounts?.skipped ?? [];
                 }
@@ -1490,7 +1581,9 @@ export default {
             this.deleteInfo = null;
             this.deleteMode = "destroy";
             this.deleteConfirm = "";
+            this.deleteVolumes = false;
             this.showDeleteDialog = true;
+            this.loadStackVolumes();
             if (this.storageStatus?.zfs) {
                 this.$root.emitAgent(this.endpoint, "getStackDeletionInfo", this.stack.name, (res) => {
                     if (res.ok) {
@@ -1505,12 +1598,18 @@ export default {
 
         deleteDialog() {
             const destroy = this.deleteInfo?.datasets?.length > 0 && this.deleteMode === "destroy";
-            const options = destroy ? {
-                destroyDatasets: true,
-                confirm: this.deleteConfirm,
-            } : {};
+            const removeVolumes = this.deleteVolumes && !this.keepDatasets ? this.removableVolumes.map((volume) => volume.name) : [];
+            const options = {
+                ...(destroy ? { destroyDatasets: true } : {}),
+                // Exactly the volumes shown in the dialog
+                ...(removeVolumes.length > 0 ? { removeVolumes } : {}),
+                ...(this.deleteNeedsName ? { confirm: this.deleteConfirm } : {}),
+            };
             this.$root.emitAgent(this.endpoint, "deleteStack", this.stack.name, options, (res) => {
                 this.$root.toastRes(res);
+                for (const { name, error } of res.volumesFailed ?? []) {
+                    this.$root.toastError(this.$t("volumeNotDeleted", [ name, error ]));
+                }
                 // Datasets kept: only the containers were removed, the stack is still there
                 if (res.ok && !(res.datasetsKept?.length > 0)) {
                     this.$router.push("/");
@@ -1752,5 +1851,9 @@ export default {
 .agent-name {
     font-size: 13px;
     color: var(--muted-text);
+}
+
+.volume-name {
+    word-break: break-all;
 }
 </style>

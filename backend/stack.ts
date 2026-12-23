@@ -23,6 +23,8 @@ import { deleteIn, setStringIn } from "./yaml-text-edit";
 import { analyzeBindMounts, BindMountAnalysis, bindMountWarnings, rewriteBindMounts } from "./bind-mounts";
 import { imageUpdateChecker } from "./image-update-checker";
 import { getMappedFolder, renameMappedStack, setMappedFolder, syncFolderMap } from "./stack-folder-map";
+import { interpolate, interpolateConfig, readVariables } from "../common/compose-interpolation";
+import { bindDevice } from "./stack-volumes";
 import { EXITED_CONTAINERS_ARGS, parseFailedProjects, statusConvert } from "./stack-status";
 
 /**
@@ -30,6 +32,15 @@ import { EXITED_CONTAINERS_ARGS, parseFailedProjects, statusConvert } from "./st
  */
 export function shellCommand(shell : string) : string[] {
     return shell === "bash" ? [ "sh", "-c", "command -v bash >/dev/null 2>&1 && exec bash || exec sh" ] : [ shell ];
+}
+
+/** The project name inside the name of a volume, e.g. name: ${COMPOSE_PROJECT_NAME}_data */
+const PROJECT_VARIABLE = /\$\{COMPOSE_PROJECT_NAME(?::?[-?][^{}]*)?\}|\$COMPOSE_PROJECT_NAME(?![A-Za-z0-9_])/g;
+
+export interface DeleteResult {
+    datasetsKept : string[];
+    volumesRemoved : string[];
+    volumesFailed : { name : string, error : string }[];
 }
 
 export interface SaveOptions {
@@ -282,6 +293,43 @@ export class Stack {
         return this._composeENV;
     }
 
+    /** Global .env, used by compose for every stack */
+    get globalENV() : string {
+        try {
+            return fs.readFileSync(path.join(this.server.stacksDir, "global.env"), "utf-8");
+        } catch (e) {
+            return "";
+        }
+    }
+
+    /**
+     * Compose project: COMPOSE_PROJECT_NAME, "name" of the compose file or, normally, the name of the stack
+     */
+    get projectName() : string {
+        const variables = readVariables(this.globalENV, this.composeENV);
+        if (variables.COMPOSE_PROJECT_NAME) {
+            return variables.COMPOSE_PROJECT_NAME;
+        }
+        try {
+            const name = yaml.parse(this.composeYAML)?.name;
+            if (typeof name === "string" && name) {
+                return interpolate(name, variables);
+            }
+        } catch (e) {
+            // Invalid YAML
+        }
+        return this.name;
+    }
+
+    /** The project gets the new name when the stack is renamed */
+    private get projectFollowsName() : boolean {
+        if (readVariables(this.globalENV, this.composeENV).COMPOSE_PROJECT_NAME) {
+            return false;
+        }
+        const name = yaml.parse(this.composeYAML)?.name;
+        return !name || name === this.name;
+    }
+
     get path() : string {
         return path.join(this.server.stacksDir, this.name);
     }
@@ -449,13 +497,43 @@ export class Stack {
             return [];
         }
         const volumes = config.volumes;
-        if (!volumes || typeof volumes !== "object") {
+        // With a project name that does not come from the folder, the volumes keep their names
+        if (!volumes || typeof volumes !== "object" || !this.projectFollowsName) {
             return [];
         }
         return Object.keys(volumes).filter((key) => {
             const volume = volumes[key];
-            return !(volume && typeof volume === "object" && (volume.external || volume.name));
+            if (!volume || typeof volume !== "object") {
+                return true;
+            }
+            // External volumes keep their name; "name" does too, unless it contains the project name
+            return !volume.external && (!volume.name || String(volume.name).search(PROJECT_VARIABLE) !== -1);
         });
+    }
+
+    /**
+     * Name in Docker of a volume of getProjectScopedVolumes(), to keep its data under another project name
+     */
+    private pinnedVolumeName(volume : string, project : string) : string {
+        const name = yaml.parse(this.composeYAML)?.volumes?.[volume]?.name;
+        return typeof name === "string" ? name.replace(PROJECT_VARIABLE, project) : `${project}_${volume}`;
+    }
+
+    /**
+     * Named volumes that are a bind on a folder of this stack: Docker keeps the old path when the stack is renamed
+     */
+    getVolumesBoundToStackFolder() : string[] {
+        try {
+            const { config } = interpolateConfig(yaml.parse(this.composeYAML), readVariables(this.globalENV, this.composeENV));
+            return Object.entries((config?.volumes ?? {}) as Record<string, { driver_opts? : unknown } | null>)
+                .filter(([ , volume ]) => {
+                    const device = bindDevice(volume?.driver_opts);
+                    return device !== null && !path.relative(path.resolve(this.path), device).startsWith("..");
+                })
+                .map(([ key ]) => key);
+        } catch (e) {
+            return [];
+        }
     }
 
     /**
@@ -520,7 +598,7 @@ export class Stack {
 
         if (keepVolumes) {
             for (const volume of this.getProjectScopedVolumes()) {
-                content = setStringIn(content, [ "volumes", volume, "name" ], `${oldName}_${volume}`);
+                content = setStringIn(content, [ "volumes", volume, "name" ], this.pinnedVolumeName(volume, oldName));
             }
         }
 
@@ -529,6 +607,9 @@ export class Stack {
         const binds = analyzeBindMounts(content, this.path);
         content = rewriteBindMounts(content, binds.rewrites);
         const warnings = bindMountWarnings(binds.skipped);
+        for (const volume of this.getVolumesBoundToStackFolder()) {
+            warnings.push(`The volume ${volume} is a bind on a folder of the stack with an absolute path: correct "device" in compose.yaml and create the volume again`);
+        }
         for (const rewrite of binds.rewrites) {
             log.info("stack", `Rename ${oldName}: bind mount ${rewrite.from} of service ${rewrite.service} changed to ${rewrite.to}`);
         }
@@ -577,12 +658,22 @@ export class Stack {
 
     /**
      * @param socket Socket
-     * @param options destroyDatasets: when the stack is a ZFS dataset, destroy it with its children and snapshots
+     * @param options destroyDatasets: when the stack is a ZFS dataset, destroy it with its children and snapshots;
+     * removeVolumes: names in Docker of the volumes to delete ("all": all those that belong only to this stack)
      * @returns datasetsKept: not empty when only the containers were removed, because the stack folder is (or contains)
-     * these datasets and destroyDatasets was not set. The stack still exists.
+     * these datasets and destroyDatasets was not set. The stack still exists. volumesRemoved / volumesFailed: result of
+     * removeVolumes.
      */
-    async delete(socket? : DockgeSocket, options : { destroyDatasets? : boolean } = {}) : Promise<{ datasetsKept : string[] }> {
+    async delete(socket? : DockgeSocket, options : { destroyDatasets? : boolean, removeVolumes? : string[] | "all" } = {}) : Promise<DeleteResult> {
         await this.checkNoJob("delete");
+        const { datasetsInside, destroyStackDatasets } = await import("./zfs/datasets");
+        const requested = options.removeVolumes ?? [];
+        if (requested.length > 0 && !options.destroyDatasets && datasetsInside(this.path).length > 0) {
+            throw new ValidationError("The volumes can be deleted only with the stack, and this stack is kept");
+        }
+        const { checkRemovableVolumes, removeVolumes } = await import("./stack-volumes");
+        const volumes = requested.length > 0 ? await checkRemovableVolumes(this.server, this, requested) : [];
+
         const terminalName = getComposeTerminalName(socket?.endpoint ?? "", this.name);
         let exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", this.getComposeOptions("down", "--remove-orphans"), this.path, this.outputListener);
         if (exitCode !== 0) {
@@ -590,26 +681,33 @@ export class Stack {
         }
 
         // A dataset is kept: rm -rf would empty it (and its child datasets) and fail on the mount points
-        const { datasetsInside } = await import("./zfs/datasets");
         const datasets = datasetsInside(this.path);
-        if (datasets.length > 0) {
-            if (!options.destroyDatasets) {
-                return { datasetsKept: datasets };
-            }
-            const { destroyStackDatasets } = await import("./zfs/datasets");
-            await destroyStackDatasets(this.server, this.name);
-            await setMappedFolder(this.name, "");
-            return { datasetsKept: [] };
+        if (datasets.length > 0 && !options.destroyDatasets) {
+            return {
+                datasetsKept: datasets,
+                volumesRemoved: [],
+                volumesFailed: [],
+            };
         }
 
-        // Remove the stack folder
-        await fsAsync.rm(this.path, {
-            recursive: true,
-            force: true
-        });
+        if (datasets.length > 0) {
+            await destroyStackDatasets(this.server, this.name);
+        } else {
+            // Remove the stack folder
+            await fsAsync.rm(this.path, {
+                recursive: true,
+                force: true
+            });
+        }
         await setMappedFolder(this.name, "");
 
-        return { datasetsKept: [] };
+        // Last: if the deletion of the stack fails, its volumes are still there
+        const volumesFailed = await removeVolumes(volumes);
+        return {
+            datasetsKept: [],
+            volumesRemoved: volumes.filter((name) => !volumesFailed.some((failed) => failed.name === name)),
+            volumesFailed,
+        };
     }
 
     async updateStatus() {

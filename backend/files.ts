@@ -6,6 +6,8 @@ import { ValidationError } from "./util-server";
 import { getBrowseRoots } from "./file-browser";
 import { mountAt, mountsInside, readMountInfo } from "./zfs/mountinfo";
 import { log } from "./log";
+import { dockerApiGet } from "./docker-api";
+import type { Stack } from "./stack";
 
 /**
  * Files of a stack and of its volumes, for the API / MCP and the file manager of the stack page.
@@ -106,7 +108,10 @@ export class FileService {
             throw new ValidationError("This stack is not managed by Dockge");
         }
         const stackDir = fs.realpathSync(stack.path);
-        return new FileService(server, stackName, stackDir, await stackVolumeRoots(server, stack, stackDir));
+        return new FileService(server, stackName, stackDir, [
+            ...await stackVolumeRoots(server, stack, stackDir),
+            ...await dockerVolumeRoots(server, stack),
+        ]);
     }
 
     /** Host folders of the bind mounts of the stack outside its folder (shortcuts of the file manager) */
@@ -558,6 +563,41 @@ async function stackVolumeRoots(server : DockgeServer, stack : { name : string, 
         roots: result,
     });
     return result;
+}
+
+const dockerVolumeRootsCache = new Map<string, { time : number, roots : string[] }>();
+
+/**
+ * Folders of the Docker volumes of a stack. Normally Dockge does not see them: they can be used only if the volumes
+ * folder of Docker is mounted into Dockge at the same path and is inside DOCKGE_BROWSE_ROOTS.
+ */
+async function dockerVolumeRoots(server : DockgeServer, stack : Stack) : Promise<string[]> {
+    const cached = dockerVolumeRootsCache.get(stack.name);
+    if (cached && Date.now() - cached.time < 30 * 1000) {
+        return cached.roots;
+    }
+    const roots : string[] = [];
+    try {
+        const { DockerRootDir } = await dockerApiGet<{ DockerRootDir : string }>("/info");
+        const base = realpathOrNull(path.join(DockerRootDir, "volumes"));
+        const allowed = getBrowseRoots().map((root) => realpathOrNull(root) ?? root);
+        if (base && allowed.some((root) => isInside(base, root))) {
+            const { getStackVolumes } = await import("./stack-volumes");
+            for (const volume of (await getStackVolumes(server, stack)).volumes) {
+                const real = volume.type === "volume" && volume.location ? realpathOrNull(volume.location) : null;
+                if (real && real !== base && isInside(real, base)) {
+                    roots.push(real);
+                }
+            }
+        }
+    } catch (e) {
+        log.debug("files", `Docker volumes of ${stack.name} not available: ${e instanceof Error ? e.message : e}`);
+    }
+    dockerVolumeRootsCache.set(stack.name, {
+        time: Date.now(),
+        roots,
+    });
+    return roots;
 }
 
 /**
