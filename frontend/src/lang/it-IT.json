@@ -531,5 +531,8 @@
     "overviewNothing": "Niente da mostrare con questi filtri.",
     "overviewLoading": "Lettura di stack, reti e volumi…",
     "overviewUnavailable": "Mappa non disponibile",
-    "overviewHiddenUsers": "Altri servizi o container non gestiti da Dockge: {0}"
+    "overviewHiddenUsers": "Altri servizi o container non gestiti da Dockge: {0}",
+    "filesDownloadFolder": "Scarica cartella",
+    "filesDownloadFolderHint": "Scarica la cartella come archivio .tar.gz. Per i file di un database, ferma prima il servizio.",
+    "filesDownloading": "Scaricamento di {0}: {1}"
 }

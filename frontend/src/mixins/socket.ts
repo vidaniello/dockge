@@ -180,11 +180,9 @@ export default defineComponent({
         endpointDisplayFunction(endpoint : string) {
             for (const [ k, v ] of Object.entries(this.$data.agentList)) {
                 if (endpoint) {
-                    if (endpoint === v["endpoint"] && v["name"] !== "") {
-                        return v["name"];
-                    }
-                    if (endpoint === v["endpoint"] && v["name"] === "" ) {
-                        return endpoint;
+                    // Agents added before the names existed, or through the API, may have no name at all
+                    if (endpoint === v["endpoint"]) {
+                        return v["name"] || endpoint;
                     }
                 }
             }
